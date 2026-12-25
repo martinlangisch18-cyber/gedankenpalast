@@ -1,0 +1,6 @@
+HANDOFF.md
+BILDER.md
+node_modules/
+# Exporte und Sicherungen gehoeren nie ins Repo
+gedankenpalast-*.json
+*.csv
