@@ -4,6 +4,7 @@ import * as D from './speicher.js';
 import { TUEREN, tuer, szene, ico } from './bilder.js';
 import { demo } from './demo.js';
 import * as I from './import.js';
+import * as G from './abgleich.js';
 import { PHASEN, phase, mondbild } from './mond.js';
 
 /* ---------- Kleine Helfer ---------- */
@@ -62,7 +63,7 @@ function sichere(objekte, loeschen = []) {
     objekte.forEach(einordnen);
     for (const id of loeschen) for (const f of [S.motive, S.traeume, S.naechte]) f.delete(id);
     frisch();
-    if (!s.demo) merke.setze('geaendert', Date.now());
+    if (!s.demo) { merke.setze('geaendert', Date.now()); plane(); }
   });
   kette = lauf.catch(() => {});
   return lauf;
@@ -103,7 +104,7 @@ function zeige(rolle) {
   if (!S) return;
   if (ed && !location.hash.startsWith('#/schreiben/' + ed.t.id)) schliesseEntwurf();
   const [weg, frage] = (location.hash.slice(2) || '').split('?'), [seite = '', ...rest] = weg.split('/'), q = new URLSearchParams(frage);
-  const bau = { '': palast, regal, muster, suche, traum: traumSeite, neu: editor, schreiben: editor, motiv: motivSeite, pruefen, nacht: nachtSeite, mehr, import: importSeite }[seite] || palast;
+  const bau = { '': palast, regal, muster, suche, traum: traumSeite, neu: editor, schreiben: editor, motiv: motivSeite, pruefen, nacht: nachtSeite, mehr, import: importSeite, abgleich: abgleichSeite }[seite] || palast;
   jetzt = location.hash;
   document.body.className = seite === 'neu' || seite === 'schreiben' ? 'schreibt' : '';
   const bereich = { '': 'palast', regal: 'regal', traum: 'regal', motiv: 'regal', muster: 'muster', pruefen: 'muster', suche: 'suche' }[seite];
@@ -111,6 +112,7 @@ function zeige(rolle) {
   const inhalt = bau(rest, q);
   if (inhalt) setze(inhalt);
   scrollTo(0, rolle ?? rollstand.get(jetzt) ?? 0);
+  if (ab?.wartet) plane(500);
 }
 function setze(inhalt) { app.innerHTML = (S?.demo && !document.body.classList.contains('schreibt') ? teil(h`<p class="klein" style="position:relative;z-index:3;text-align:center">Beispielträume, nichts wird gespeichert. <button class="textlink" data-tu="sperren">Beenden</button></p>`) : '') + teil(inhalt); }
 const kopf = (weg, rechts) => h`<div class="kopf"><button class="nackt" data-tu="zurueck" data-weg="${weg || '#/'}" aria-label="Zurück">${i('zurueck')}</button>${rechts || ''}</div>`;
@@ -126,7 +128,8 @@ function palast() {
   return h`<header class="saal"><img src="img/saal.webp" alt="" width="1440" height="1800"><div class="oben"><button class="nackt" data-tu="sperren" aria-label="Sperren">${i('schloss')}</button><a class="nackt" href="#/mehr" aria-label="Einstellungen und Sicherung">${i('mehr')}</a></div>
     <h1 tabindex="-1">Gedankenpalast</h1><p class="unter klein">${S.traeume.size ? traeumeText(S.traeume.size) + ' im Regal' : 'Noch sind die Regale leer.'}</p><button class="knopf aufnahme" data-tu="neu">Traum festhalten</button></header>
     ${offen ? h`<a class="zeile" href="#/pruefen"><span>${zahl(offen, 'Fundstelle wartet', 'Fundstellen warten')}<small>Bestätigen, dann wandern die Träume in ihre Regale</small></span>${i('weiter')}</a>` : ''}
-    ${sicherungFaellig() ? h`<a class="zeile" href="#/mehr"><span>Sicherung anlegen<small>Deine Träume liegen nur auf diesem Gerät</small></span>${i('weiter')}</a>` : ''}
+    ${ab?.fehler && !AB_STILL.includes(ab.fehler) ? h`<a class="zeile" href="#/abgleich"><span>Der Abgleich braucht dich<small>${abStatus()}</small></span>${i('weiter')}</a>` : ''}
+    ${sicherungFaellig() ? h`<a class="zeile" href="#/mehr"><span>Sicherung anlegen<small>${ab ? 'Der Abgleich ersetzt keine Sicherung' : 'Deine Träume liegen nur auf diesem Gerät'}</small></span>${i('weiter')}</a>` : ''}
     ${istAbend ? zeichen : ''}
     ${S.traeume.size ? '' : h`<h2>Der erste Eintrag</h2><p class="klein">Drei Stichwörter genügen. Danach wählst du daraus Orte, Personen und Handlungen, und jedes davon beschriftet ein eigenes Regalbrett.</p><a class="textlink" href="#/import">Träume aus einer anderen App übernehmen</a>`}
     ${paare.length ? h`<h2>Oft zusammen</h2><div class="regal">${paare.map(([k]) => { const p = k.split('|').map(x => 'm:' + x); return brett(p.map(kName).join(' + '), alle().filter(t => p.every(x => R.bestaetigt(t).includes(x.slice(2)))), regalLink(p), p); })}</div>` : ''}
@@ -387,6 +390,83 @@ function sucheTreffer() {
     <div>${l.slice(0, sf.n).map(x => eintrag(x.t, x.s[0] ? ausschnitt(x.t.text, x.s[0].von, x.s[0].bis) : ''))}</div>${l.length > sf.n ? h`<button class="knopf leise" data-tu="mehrtreffer">Weitere anzeigen (${l.length - sf.n})</button>` : ''}`);
 }
 
+/* ---------- Abgleich zwischen Geräten ---------- */
+let ab = null, abTimer; // { z, laeuft, nochmal, wartet, fehler, um }
+const AB_FEHLER = {
+  offline: 'Gerade keine Verbindung. Der Abgleich läuft von selbst weiter.', pause: 'GitHub bittet um eine Pause. Es geht später von selbst weiter.', dienst: 'GitHub antwortet nicht richtig. Der nächste Versuch läuft von selbst.',
+  schluessel: 'GitHub nimmt den Zugangsschlüssel nicht an. Vielleicht ist er abgelaufen oder unvollständig.', rechte: 'Der Zugangsschlüssel darf nicht schreiben. Er braucht für Contents das Recht Read and write.', ort: 'Diesen Speicher gibt es nicht, oder der Schlüssel ist nicht dafür freigegeben.',
+  oeffentlich: 'Dieser Speicher ist öffentlich. Stelle ihn bei GitHub auf privat.', fremd: 'In diesem Speicher liegt ein anderer Palast. Willst du ihn hier nutzen, sichere diesen, lösche ihn auf diesem Gerät und wähle dann auf der Startseite „Mit anderem Gerät verbinden“.',
+  kaputt: 'Der Stand bei GitHub ist unvollständig oder beschädigt. Auf diesem Gerät wurde nichts verändert.', version: 'Ein anderes Gerät nutzt eine neuere Version. Öffne die App noch einmal neu.', leer: 'In diesem Speicher liegt noch kein Palast. Richte den Abgleich zuerst auf dem Gerät mit deinen Träumen ein.',
+};
+const AB_STILL = ['offline', 'pause', 'dienst'];
+const abOrt = location.hostname.endsWith('.github.io') ? location.hostname.split('.')[0] + '/gedankenpalast-daten' : '';
+const abStatus = () => ab?.fehler ? AB_FEHLER[ab.fehler] || 'Der Abgleich hat nicht geklappt. Der nächste Versuch läuft von selbst.' : ab?.laeuft ? 'Gleicht ab …' : ab?.wartet ? 'Neues ist da und wird übernommen, sobald du hier fertig bist.' : ab?.um ? 'Zuletzt abgeglichen um ' + uhr(ab.um) + '.' : 'Startet gleich.';
+function abZeige() { const e = $('#ab-status'); if (e) { e.textContent = abStatus(); e.classList.toggle('fehlertext', !!ab?.fehler && !AB_STILL.includes(ab.fehler)); } }
+function plane(ms = ed ? 8000 : 2000) { if (!ab) return; clearTimeout(abTimer); abTimer = setTimeout(gleicheAb, ms); }
+async function gleicheAb() {
+  const s = S, a = ab; clearTimeout(abTimer);
+  if (!a || !s) return;
+  if (a.laeuft) { a.nochmal = true; return; }
+  a.laeuft = true; a.nochmal = false; abZeige();
+  const reihe = tu => { const lauf = kette.then(() => { if (S !== s || ab !== a) throw new Hinweis('zu'); return tu(); }); kette = lauf.catch(() => {}); return lauf; };
+  let neues = false, fehler = null;
+  try {
+    await G.gleicheAb(a.z, s.key, {
+      kopf: () => s.kopf,
+      merke: (z, faecher) => reihe(() => D.abgleichSchreiben(s.key, z, faecher, G.fachVon)),
+      uebernimm: (z, faecher, basis) => reihe(async () => {
+        const hier = new Map([...s.motive, ...s.traeume, ...s.naechte]), stand = G.fuehreZusammen(basis, hier, z.basis);
+        const objekte = [...stand.values()].filter(o => !G.gleich(o, hier.get(o.id))), weg = [...hier.keys()].filter(id => !stand.has(id));
+        if (objekte.length || weg.length) {
+          // Was gerade offen ist, wird nicht unter den Händen verändert.
+          const offen = ed && (stand.get(ed.t.id) !== hier.get(ed.t.id) && !G.gleich(stand.get(ed.t.id), hier.get(ed.t.id)));
+          if (offen || blatt.open || /^#\/(motiv|import)/.test(location.hash)) throw new Hinweis('spaeter');
+        }
+        if (objekte.length || weg.length || faecher.length || z.head !== a.z.head) await D.abgleichSchreiben(s.key, z, faecher, G.fachVon, objekte, weg);
+        if (S !== s) throw new Hinweis('zu');
+        if (objekte.length || weg.length) { neues = true; for (const id of weg) for (const f of [s.motive, s.traeume, s.naechte]) f.delete(id); objekte.forEach(einordnen); frisch(); }
+        return stand;
+      }),
+    });
+    a.um = Date.now(); a.wartet = false;
+  } catch (x) { if (x.message === 'spaeter') a.wartet = true; else if (x.message !== 'zu') { fehler = x.art || 'unbekannt'; if (!x.art) console.error(x.name, x.message); } }
+  a.laeuft = false; if (ab !== a || S !== s) return;
+  const andersAlsVorher = a.fehler !== fehler; a.fehler = fehler;
+  const tippt = document.activeElement?.matches?.('input, textarea, select');
+  if ((neues || (andersAlsVorher && !location.hash.slice(2))) && !ed && !blatt.open && !tippt) zeige(scrollY); else abZeige();
+  if (a.nochmal) plane(500);
+}
+async function abLaden(key, kaputt) {
+  let z; try { z = await D.abgleichLesen(key); } catch { return; }
+  if (!z) return;
+  // Beschädigte Einträge gelten nicht als gelöscht, sie werden neu geholt.
+  for (const id of kaputt) { z.basis.delete(id); delete z.shas[G.fachVon(id)]; z.head = ''; }
+  ab = { z };
+}
+function leseVerbindung() {
+  const ort = $('#ab-ort').value.trim().replace(/^https:\/\/github\.com\//, '').replace(/(\.git)?\/?$/, ''), token = $('#ab-token').value.trim();
+  if (!/^[\w-]+\/[\w.-]+$/.test(ort)) throw new Hinweis('Der Speicher heißt immer name/speicher, zum Beispiel ' + (abOrt || 'name/gedankenpalast-daten') + '.');
+  if (!/^github_pat_\w{20,}$/.test(token)) throw new Hinweis('Der Schlüssel beginnt mit github_pat_. Kopiere ihn vollständig.');
+  return G.neuerZustand(ort, token);
+}
+const abFelder = () => h`<div><label class="klein" for="ab-ort">Speicher</label><input class="feld" id="ab-ort" value="${ab?.z.repo || abOrt}" autocomplete="off" autocapitalize="off" spellcheck="false" required></div><div><label class="klein" for="ab-token">Zugangsschlüssel</label><input class="feld" id="ab-token" placeholder="github_pat_…" autocomplete="off" autocapitalize="off" spellcheck="false" required></div>`;
+const abArt = x => { throw x instanceof G.AbgleichFehler ? new Hinweis(x.art === 'offline' ? 'Keine Verbindung zu GitHub. Bitte noch einmal versuchen.' : AB_FEHLER[x.art]) : x; };
+function abgleichSeite() {
+  if (S.demo) return mehr();
+  const formular = h`<form id="abform" class="stapel mt">${abFelder()}<p class="fehlertext" id="fehler" role="alert"></p><button class="knopf">${ab ? 'Schlüssel ersetzen' : 'Verbinden'}</button></form>`;
+  const schluesselLink = h`<a class="textlink" href="https://github.com/settings/personal-access-tokens/new?name=Gedankenpalast&amp;expires_in=366&amp;contents=write" target="_blank" rel="noopener noreferrer">Schlüssel bei GitHub erzeugen</a>`;
+  if (ab) return h`${kopf('#/mehr')}<h1 tabindex="-1">Abgleich</h1><p class="klein ${ab.fehler && !AB_STILL.includes(ab.fehler) ? 'fehlertext' : ''}" id="ab-status" role="status" style="margin-top:6px">${abStatus()}</p><p class="klein mt">Speicher: ${ab.z.repo}</p>
+    <div class="reihe mt"><button class="knopf" data-tu="abjetzt">Jetzt abgleichen</button></div>
+    <h2>Weiteres Gerät</h2><p class="klein">Öffne dort den Gedankenpalast und wähle auf der Startseite „Mit anderem Gerät verbinden“. Du brauchst dein Passwort, den Namen des Speichers und den Zugangsschlüssel.</p>
+    <h2>Zugangsschlüssel</h2><p class="klein">Er gilt höchstens ein Jahr. Danach erzeugst du einen neuen und trägst ihn hier ein.</p>${schluesselLink}${formular}
+    <h2>Beenden</h2><p class="klein">Deine Träume bleiben auf diesem Gerät. Den verschlüsselten Stand im Internet löschst du bei GitHub.</p><button class="knopf leise mt" data-tu="abende">Abgleich beenden</button>`;
+  return h`${kopf('#/mehr')}<h1 tabindex="-1">Abgleich</h1><p class="mt">iPhone und Laptop zeigen dann denselben Palast. Deine Träume werden auf dem Gerät verschlüsselt, bevor sie es verlassen. GitHub sieht nur unlesbare Pakete und wann du etwas änderst.</p>
+    <p class="klein mt">Beginne auf dem Gerät, auf dem deine Träume vollständig sind.</p>
+    <h2>1. Privaten Speicher anlegen</h2><p class="klein">Name gedankenpalast-daten, Sichtbarkeit Private.</p><a class="textlink" href="https://github.com/new?name=gedankenpalast-daten&amp;visibility=private" target="_blank" rel="noopener noreferrer">Speicher bei GitHub anlegen</a>
+    <h2>2. Zugangsschlüssel erzeugen</h2><p class="klein">Wähle bei „Repository access“ nur gedankenpalast-daten aus. Bei „Permissions“ muss Contents auf „Read and write“ stehen. GitHub zeigt den Schlüssel nur einmal, du brauchst ihn auch für das zweite Gerät.</p>${schluesselLink}
+    <h2>3. Verbinden</h2>${formular}`;
+}
+
 /* ---------- Einstellungen und Sicherung ---------- */
 const SPERRE = { 0: 'Sofort', 1: '1 Min', 5: '5 Min', 15: '15 Min' };
 const sicherungFaellig = () => !S.demo && S.traeume.size > 2 && +merke.lies('geaendert', 0) > +merke.lies('sicherung', 0) && Date.now() - merke.lies('sicherung', 0) > 7 * 864e5;
@@ -396,10 +476,11 @@ function mehr() {
   return h`${kopf()}<h1 tabindex="-1">Einstellungen</h1>
     <h2>Sicherung</h2><p class="klein">Die Datei ist verschlüsselt. Öffnen lässt sie sich nur mit deinem Passwort oder dem Wiederherstellungscode. ${s ? 'Zuletzt gesichert am ' + new Date(s).toLocaleDateString('de-DE') + '.' : 'Bisher gibt es keine Sicherung.'}</p><p class="klein" id="dauerhaft" style="margin-top:8px"></p>
     <div class="reihe mt"><button class="knopf" data-tu="sichern" ${S.demo ? roh('disabled') : ''}>Sicherung speichern</button><button class="knopf leise" data-tu="einspielen" ${S.demo ? roh('disabled') : ''}>Sicherung einspielen</button></div>
+    ${S.demo ? '' : h`<h2>Geräte</h2><a class="zeile zeilen" href="#/abgleich"><span>Abgleich mit anderen Geräten<small id="ab-status">${ab ? abStatus() : 'Aus. Verbinde zum Beispiel iPhone und Laptop.'}</small></span>${i('weiter')}</a>`}
     <h2>Übernehmen</h2><a class="zeile zeilen" href="#/import"><span>Träume aus einer anderen App<small>CSV, JSON oder Text mit Datum</small></span>${i('weiter')}</a>
     <h2>Sperre</h2><p class="klein" style="margin-bottom:12px">So lange bleibt der Palast offen, wenn du die App verlässt.</p>${auswahl('sperre', SPERRE, merke.lies('sperre', '5'))}
     ${S.demo ? '' : h`<div class="zeilen mt"><button class="zeile" data-tu="passwort"><span>Passwort ändern</span>${i('weiter')}</button><button class="zeile" data-tu="neuercode"><span>Neuen Wiederherstellungscode erzeugen<small>Der alte gilt dann nur noch für alte Sicherungen</small></span>${i('weiter')}</button></div>
-    <h2>Alles löschen</h2><p class="klein">Entfernt alle Träume von diesem Gerät. Ohne Sicherung gibt es keinen Weg zurück.</p><button class="knopf fehler mt" data-tu="alleswegfrage">Alles löschen</button>`}`;
+    <h2>Alles löschen</h2><p class="klein">${ab ? 'Entfernt alle Träume und die Verbindung nur von diesem Gerät. Auf anderen Geräten und im Abgleich bleiben sie.' : 'Entfernt alle Träume von diesem Gerät. Ohne Sicherung gibt es keinen Weg zurück.'}</p><button class="knopf fehler mt" data-tu="alleswegfrage">Alles löschen</button>`}`;
 }
 async function speichereDatei() {
   await kette;
@@ -502,10 +583,13 @@ const A = {
   },
   sichern: () => speichereDatei(),
   einspielen: async () => { const text = await waehleDatei(); if (!text) return; let s; try { s = D.liesSicherung(text); } catch (x) { return melde(x.message); } datei = s; oeffneBlatt(h`<h2 id="blatt-titel">Sicherung einspielen</h2><form id="mischen" class="stapel"><p class="klein">Fehlende Einträge kommen dazu. Was hier schon steht, bleibt unverändert.</p><input class="feld" type="password" id="mischpw" aria-label="Passwort oder Wiederherstellungscode der Sicherung" placeholder="Passwort oder Code der Sicherung" required><p class="fehlertext" id="fehler" role="alert"></p><button class="knopf">Einspielen</button></form>`); },
-  passwort: () => oeffneBlatt(h`<h2 id="blatt-titel">Passwort ändern</h2><form id="pwform" class="stapel"><input class="feld" type="password" id="pwalt" autocomplete="current-password" placeholder="Bisheriges Passwort" aria-label="Bisheriges Passwort" required><input class="feld" type="password" id="pw1" autocomplete="new-password" minlength="10" placeholder="Neues Passwort, mindestens 10 Zeichen" aria-label="Neues Passwort" required><input class="feld" type="password" id="pw2" autocomplete="new-password" placeholder="Neues Passwort wiederholen" aria-label="Neues Passwort wiederholen" required><p class="klein">Ältere Sicherungen öffnest du weiter mit dem alten Passwort.</p><p class="fehlertext" id="fehler" role="alert"></p><button class="knopf">Ändern</button></form>`),
+  passwort: () => oeffneBlatt(h`<h2 id="blatt-titel">Passwort ändern</h2><form id="pwform" class="stapel"><input class="feld" type="password" id="pwalt" autocomplete="current-password" placeholder="Bisheriges Passwort" aria-label="Bisheriges Passwort" required><input class="feld" type="password" id="pw1" autocomplete="new-password" minlength="10" placeholder="Neues Passwort, mindestens 10 Zeichen" aria-label="Neues Passwort" required><input class="feld" type="password" id="pw2" autocomplete="new-password" placeholder="Neues Passwort wiederholen" aria-label="Neues Passwort wiederholen" required><p class="klein">Ältere Sicherungen öffnest du weiter mit dem alten Passwort.${ab ? ' Andere Geräte behalten ihr Passwort, bis du es auch dort änderst. Neu verbundene Geräte brauchen das neue.' : ''}</p><p class="fehlertext" id="fehler" role="alert"></p><button class="knopf">Ändern</button></form>`),
   neuercode: () => oeffneBlatt(h`<h2 id="blatt-titel">Neuer Code</h2><form id="codeform" class="stapel"><input class="feld" type="password" id="pwalt" autocomplete="current-password" placeholder="Passwort" aria-label="Passwort" required><p class="fehlertext" id="fehler" role="alert"></p><button class="knopf">Code erzeugen</button></form>`),
   alleswegfrage: () => frageNach('Wirklich alles löschen?', `${traeumeText(S.traeume.size)} und alle Räume verschwinden endgültig von diesem Gerät.`, 'Endgültig löschen', 'allesweg'),
-  allesweg: async () => { await kette; await D.leere(); merke.setze('sicherung', 0); location.hash = ''; location.reload(); },
+  allesweg: async () => { ab = null; await kette; await D.leere(); merke.setze('sicherung', 0); location.hash = ''; location.reload(); },
+  abjetzt: () => gleicheAb(),
+  abende: async () => { ab = null; clearTimeout(abTimer); await kette; await D.abgleichWeg(); zeige(0); melde('Abgleich beendet'); },
+  verbinde: () => startSeite('verbinden'),
   demo: () => { neuerBestand(demo(+new URLSearchParams(location.search).get('demo') || 160), null, null, true); geh('#/', true); },
   start: () => begruessung(), wiederher: () => startSeite('datei'), mitcode: () => startSeite('code'), mitpw: () => startSeite('sperre'),
   codefertig: async () => {
@@ -526,6 +610,19 @@ const F = {
     await sichere([{ ...m, name, varianten, typ: gewaehlt(f, 'typ'), zeichen: $('#m-zeichen').value.trim(), favorit: $('#m-favorit').getAttribute('aria-checked') === 'true', ober: $('#m-ober').value || null, bild: +(gewaehlt(f, 'bild') ?? m.bild), ...(neueRegel && { seit: new Date().toISOString(), rueckwirkend: false }) }]);
     geh(regalLink(['m:' + m.id]), true); if (neueRegel) bieteRueckwirkend(m.id); else melde('Gespeichert');
   },
+  async abform() {
+    const z = leseVerbindung(), s = S; await G.verbinde(z, s.key, s.kopf).catch(abArt); if (S !== s) return;
+    const alt = ab?.z.repo === z.repo ? ab.z : null, n = alt ? { ...alt, token: z.token, zweig: z.zweig } : z;
+    ab = null; clearTimeout(abTimer); await kette; if (!alt) await D.abgleichWeg(); await D.abgleichSchreiben(s.key, n, [], G.fachVon);
+    ab = { z: n }; zeige(0); await gleicheAb(); if (ab && !ab.fehler) melde('Verbunden und abgeglichen');
+  },
+  async verbindenform() {
+    if (await D.kopfLesen()) throw new Hinweis('Auf diesem Gerät gibt es schon einen Palast.');
+    const z = leseVerbindung(), k = await G.liesKopf(z).catch(abArt); if (!k) throw new Hinweis(AB_FEHLER.leer);
+    let key; try { key = await versucheSchluessel(k.kopf, $('#pw').value); } catch { throw new Hinweis('Das Passwort passt nicht zu diesem Palast.'); }
+    await G.pruefeProbe(key, k).catch(abArt); await D.kopfSchreiben(k.kopf); await D.abgleichSchreiben(key, z, [], G.fachVon); navigator.storage?.persist?.();
+    await betritt(key, k.kopf); melde('Deine Träume werden geholt …'); await gleicheAb(); if (ab && !ab.fehler) melde(traeumeText(S.traeume.size) + ' geholt');
+  },
   async deutungform(f) { await sichere([{ ...S.traeume.get(f.dataset.t), deutung: $('#deutungtext').value.trim() }]); blatt.close(); zeige(scrollY); },
   async mischen() {
     const g = $('#mischpw').value, k = await versucheSchluessel(datei.kopf, g);
@@ -534,8 +631,8 @@ const F = {
     for (const o of l) if (o.art !== 'nacht' && !fach(o)?.has(o.id)) dazu.push(um.has(o.nacht) ? { ...o, nacht: um.get(o.nacht) } : o);
     await sichere(dazu); datei = null; blatt.close(); zeige(0); melde(zahl(dazu.filter(o => o.art === 'traum').length, 'Traum', 'Träume') + ' ergänzt');
   },
-  async pwform() { if ($('#pw1').value !== $('#pw2').value) throw new Hinweis('Die neuen Passwörter sind verschieden.'); const { roh: r } = await K.oeffne(S.kopf, $('#pwalt').value); const k = await K.neuesPasswort(S.kopf, r, $('#pw1').value); await D.kopfSchreiben(k); S.kopf = k; blatt.close(); melde('Passwort geändert'); },
-  async codeform() { const { roh: r } = await K.oeffne(S.kopf, $('#pwalt').value), x = await K.neuerWiederherstellungscode(S.kopf, r); await D.kopfSchreiben(x.kopf); S.kopf = x.kopf; oeffneBlatt(h`<h2 id="blatt-titel">Dein neuer Code</h2><p class="code">${x.code}</p><p class="klein" style="margin:12px 0">Bewahre ihn getrennt vom iPhone auf. Er wird nicht noch einmal gezeigt.</p><button class="knopf" data-tu="blattzu">Ich habe ihn notiert</button>`); },
+  async pwform() { if ($('#pw1').value !== $('#pw2').value) throw new Hinweis('Die neuen Passwörter sind verschieden.'); const { roh: r } = await K.oeffne(S.kopf, $('#pwalt').value); const k = await K.neuesPasswort(S.kopf, r, $('#pw1').value); await D.kopfSchreiben(k); S.kopf = k; await abKopf(); blatt.close(); melde('Passwort geändert'); },
+  async codeform() { const { roh: r } = await K.oeffne(S.kopf, $('#pwalt').value), x = await K.neuerWiederherstellungscode(S.kopf, r); await D.kopfSchreiben(x.kopf); S.kopf = x.kopf; await abKopf(); oeffneBlatt(h`<h2 id="blatt-titel">Dein neuer Code</h2><p class="code">${x.code}</p><p class="klein" style="margin:12px 0">Bewahre ihn getrennt vom iPhone auf. Er wird nicht noch einmal gezeigt.</p><button class="knopf" data-tu="blattzu">Ich habe ihn notiert</button>`); },
   async anlegen() {
     if ($('#pw1').value !== $('#pw2').value) throw new Hinweis('Die Passwörter sind verschieden.');
     neu = await K.neuerTresor($('#pw1').value);
@@ -555,6 +652,7 @@ const F = {
   },
 };
 class Hinweis extends Error {}
+async function abKopf() { if (!ab) return; ab.z.kopfNeu = true; await D.abgleichSchreiben(S.key, ab.z, [], G.fachVon); plane(); }
 async function versucheSchluessel(k, geheim) { try { return (await K.oeffne(k, geheim)).key; } catch { return (await K.oeffne(k, geheim, 'code')).key; } }
 
 /* ---------- Start und Sperre ---------- */
@@ -564,7 +662,8 @@ async function betritt(key, k) {
   // Falls die App mitten im Bearbeiten beendet wurde: Fundstellen am aktuellen Text abgleichen
   const krumm = [...S.traeume.values()].map(t => [t, R.pflegeLinks(t, funde(t), tokens(t))]).filter(([t, l]) => l.length !== t.links.length).map(([t, links]) => ({ ...t, links }));
   if (krumm.length) await sichere(krumm);
-  zeige(0); if (kaputt.length) melde(`${kaputt.length} Einträge sind beschädigt und fehlen. Spiele eine Sicherung ein.`);
+  await abLaden(key, kaputt); plane(100);
+  zeige(0); if (kaputt.length) melde(ab ? `${kaputt.length} beschädigte Einträge werden neu geholt.` : `${kaputt.length} Einträge sind beschädigt und fehlen. Spiele eine Sicherung ein.`);
 }
 let sperrt = false;
 async function sperre() {
@@ -572,7 +671,7 @@ async function sperre() {
   try {
     if (ed) await sichereEntwurf(ed, true);
     await kette;
-    clearTimeout(ed?.timer); S = null; ed = null; datei = neu = im = null; sf = { q: '', z: 'alles', person: '', ort: '', technik: '', luzid: '', n: 30 }; rollstand.clear();
+    clearTimeout(ed?.timer); clearTimeout(abTimer); ab = null; S = null; ed = null; datei = neu = im = null; sf = { q: '', z: 'alles', person: '', ort: '', technik: '', luzid: '', n: 30 }; rollstand.clear();
     if (blatt.open) blatt.close(); blatt.innerHTML = ''; app.innerHTML = ''; $('#meldung').textContent = '';
     await start();
   } catch { melde('Nicht gesperrt, weil der Text noch nicht gespeichert ist.'); } finally { sperrt = false; }
@@ -582,9 +681,10 @@ function startSeite(art) {
   const zwei = h`<input class="feld" type="password" id="pw1" autocomplete="new-password" minlength="10" placeholder="Passwort, mindestens 10 Zeichen" aria-label="Passwort, mindestens 10 Zeichen" required><input class="feld" type="password" id="pw2" autocomplete="new-password" placeholder="Passwort wiederholen" aria-label="Passwort wiederholen" required>`;
   const fehler = h`<p class="fehlertext" id="fehler" role="alert"></p>`;
   const s = {
-    neu: h`<h1 tabindex="-1">Gedankenpalast</h1><p>Deine Träume bleiben verschlüsselt auf diesem Gerät. Wähle ein langes Passwort. Speichert dein iPhone es im Schlüsselbund, füllt Face ID es beim Öffnen aus.</p><form id="anlegen">${zwei}${fehler}<button class="knopf">Palast anlegen</button></form><div class="reihe" style="gap:0 22px"><button class="textlink" data-tu="demo">Mit Beispielträumen ansehen</button><button class="textlink" data-tu="wiederher">Sicherung wiederherstellen</button></div>`,
+    neu: h`<h1 tabindex="-1">Gedankenpalast</h1><p>Deine Träume bleiben verschlüsselt auf diesem Gerät. Wähle ein langes Passwort. Speichert dein iPhone es im Schlüsselbund, füllt Face ID es beim Öffnen aus.</p><form id="anlegen">${zwei}${fehler}<button class="knopf">Palast anlegen</button></form><div class="reihe" style="gap:0 22px"><button class="textlink" data-tu="demo">Mit Beispielträumen ansehen</button><button class="textlink" data-tu="verbinde">Mit anderem Gerät verbinden</button><button class="textlink" data-tu="wiederher">Sicherung wiederherstellen</button></div>`,
     sperre: h`<h1 tabindex="-1">Gedankenpalast</h1><form id="oeffnen"><input class="feld" type="password" id="pw" autocomplete="current-password" placeholder="Passwort" aria-label="Passwort" required>${fehler}<button class="knopf">Öffnen</button></form><button class="textlink" data-tu="mitcode">Passwort vergessen</button>`,
     code: h`<h1 tabindex="-1">Mit Code öffnen</h1><p>Gib den Wiederherstellungscode ein und wähle ein neues Passwort.</p><form id="mitcodeform"><input class="feld" id="code" placeholder="Wiederherstellungscode" aria-label="Wiederherstellungscode" autocomplete="off" autocapitalize="characters" spellcheck="false" required>${zwei}${fehler}<button class="knopf">Öffnen</button></form><button class="textlink" data-tu="mitpw">Zurück zum Passwort</button>`,
+    verbinden: h`<h1 tabindex="-1">Gerät verbinden</h1><p>Hol deinen Palast auf dieses Gerät. Den Abgleich richtest du vorher auf dem ersten Gerät ein, unter Einstellungen.</p><form id="verbindenform"><input class="feld" type="password" id="pw" autocomplete="current-password" placeholder="Passwort deines Palasts" aria-label="Passwort deines Palasts" required>${abFelder()}${fehler}<button class="knopf">Verbinden</button></form><button class="textlink" data-tu="start">Abbrechen</button>`,
     datei: h`<h1 tabindex="-1">Sicherung öffnen</h1><p>Wähle die Datei und gib das Passwort oder den Wiederherstellungscode ein, der bei der Sicherung galt.</p><form id="dateiform"><input class="feld" type="file" id="datei" accept=".json,application/json" aria-label="Sicherungsdatei"><input class="feld" type="password" id="pw" autocomplete="current-password" placeholder="Passwort oder Code" aria-label="Passwort oder Code" required>${fehler}<button class="knopf">Wiederherstellen</button></form><button class="textlink" data-tu="start">Abbrechen</button>`,
   }[art];
   app.innerHTML = teil(h`<div class="start"><img src="img/saal.webp" alt="">${s}</div>`);
@@ -625,10 +725,12 @@ document.addEventListener('change', async ev => {
 addEventListener('hashchange', () => zeige());
 let wegSeit = 0;
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { wegSeit = Date.now(); document.documentElement.classList.add('verdeckt'); if (ed) sichereEntwurf().catch(() => {}); if (S && !S.demo && merke.lies('sperre', '5') === '0') sperre(); return; }
+  if (document.hidden) { wegSeit = Date.now(); document.documentElement.classList.add('verdeckt'); if (ed) sichereEntwurf().then(() => gleicheAb()).catch(() => {}); else gleicheAb(); if (S && !S.demo && merke.lies('sperre', '5') === '0') sperre(); return; }
   document.documentElement.classList.remove('verdeckt');
-  if (S && !S.demo && wegSeit && Date.now() - wegSeit > merke.lies('sperre', '5') * 6e4) sperre();
+  if (S && !S.demo && wegSeit && Date.now() - wegSeit > merke.lies('sperre', '5') * 6e4) sperre(); else plane(100);
 });
+addEventListener('online', () => plane(500));
+setInterval(() => { if (ab && !document.hidden) gleicheAb(); }, 45_000);
 history.scrollRestoration = 'manual';
 if (new URLSearchParams(location.search).has('demo')) A.demo(); else start().catch(fehlerZeigen);
 if ('serviceWorker' in navigator && !['localhost', '127.0.0.1'].includes(location.hostname)) {

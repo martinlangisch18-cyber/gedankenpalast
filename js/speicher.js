@@ -45,3 +45,19 @@ export function liesSicherung(text) {
 export const spieleEin = s => schreibe(['kopf', 'daten'], tx => {
   tx.objectStore('kopf').put(s.kopf, 'kopf'); const st = tx.objectStore('daten'); st.clear(); s.daten.forEach(x => st.put(x));
 });
+
+// Abgleich: Verbindung und gemeinsamer Stand, ebenfalls verschlüsselt. Fächer ohne Eintrag werden entfernt.
+export async function abgleichLesen(key) {
+  const st = (await oeffneDb()).transaction('kopf').objectStore('kopf'), [namen, werte] = await Promise.all([warte(st.getAllKeys()), warte(st.getAll())]);
+  const roh = namen.map((n, k) => [n, werte[k]]).filter(([n]) => String(n).startsWith('abgleich')), haupt = roh.find(([n]) => n === 'abgleich');
+  if (!haupt) return null;
+  const z = await entschluessle(key, haupt[1]); z.basis = new Map();
+  for (const [n, w] of roh) if (n !== 'abgleich') try { for (const o of await entschluessle(key, w)) z.basis.set(o.id, o); } catch { delete z.shas[n.slice(9)]; z.head = ''; }
+  return z;
+}
+export async function abgleichSchreiben(key, z, faecher, fachVon, objekte = [], loeschen = []) {
+  const je = new Map(faecher.map(n => [n, []])); for (const o of z.basis.values()) je.get(fachVon(o.id))?.push(o);
+  const { basis, ...haupt } = z, zeilen = await Promise.all([verschluessle(key, 'abgleich', haupt), ...[...je].map(([n, l]) => verschluessle(key, 'abgleich:' + n, l))]), s = await Promise.all(objekte.map(o => verschluessle(key, o.id, o)));
+  return schreibe(['kopf', 'daten'], tx => { const k = tx.objectStore('kopf'), d = tx.objectStore('daten'); zeilen.forEach(x => k.put(x, x.id)); s.forEach(x => d.put(x)); loeschen.forEach(id => d.delete(id)); });
+}
+export const abgleichWeg = () => schreibe(['kopf'], tx => tx.objectStore('kopf').delete(IDBKeyRange.bound('abgleich', 'abgleich\uffff')));
