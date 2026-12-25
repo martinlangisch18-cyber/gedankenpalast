@@ -419,7 +419,7 @@ function importVorschau(text, mdy = null) {
   const { r } = im, da = new Set(alle().map(t => I.fingerabdruck(datum(t), t.text))); im.neu = []; im.doppelt = 0;
   for (const t of r.traeume) { const f = I.fingerabdruck(t.datum, t.text); if (t.datum && da.has(f)) im.doppelt++; else { da.add(f); im.neu.push(t); } }
   const n = im.neu, d = n.filter(t => t.datum).map(t => t.datum).sort(), ohne = n.length - d.length;
-  const hinweise = [im.doppelt && `${zahl(im.doppelt, 'Traum ist', 'Träume sind')} schon da und ${im.doppelt === 1 ? 'wird' : 'werden'} übersprungen.`, r.leer && `${zahl(r.leer, 'Eintrag', 'Einträge')} ohne Text ${r.leer === 1 ? 'fehlt' : 'fehlen'}.`, r.ignoriert.length && `Nicht übernommen: ${r.ignoriert.join(', ')}.`, r.vorspann && `Vor dem ersten Datum steht Text, der nicht übernommen wird: „${anfang(r.vorspann, 60)}“`].filter(Boolean);
+  const hinweise = [r.motive?.length && `Mit ${zahl(r.motive.length, 'Motiv', 'Motiven')} schon verknüpft.`, im.doppelt && `${zahl(im.doppelt, 'Traum ist', 'Träume sind')} schon da und ${im.doppelt === 1 ? 'wird' : 'werden'} übersprungen.`, r.leer && `${zahl(r.leer, 'Eintrag', 'Einträge')} ohne Text ${r.leer === 1 ? 'fehlt' : 'fehlen'}.`, r.ignoriert.length && `Nicht übernommen: ${r.ignoriert.join(', ')}.`, r.vorspann && `Vor dem ersten Datum steht Text, der nicht übernommen wird: „${anfang(r.vorspann, 60)}“`].filter(Boolean);
   ziel.innerHTML = teil(h`<h2>${n.length ? zahl(n.length, 'Traum', 'Träume') + ' gefunden' : 'Nichts Neues gefunden'}</h2>${d.length ? h`<p class="klein">${datumKurz(d[0])} bis ${datumKurz(d.at(-1))}</p>` : ''}${hinweise.map(x => h`<p class="klein" style="margin-top:6px">${x}</p>`)}
     ${r.unklar ? h`<p class="klein mt" style="margin-bottom:8px">Was bedeutet 03/04/2025 in deiner Datei?</p>${auswahl('mdy', { 0: '3. April', 1: '4. März' }, +r.mdy)}` : ''}
     ${ohne ? h`<label class="klein mt" style="display:block">${zahl(ohne, 'Traum hat', 'Träume haben')} kein Datum. Einsortieren unter<input class="feld" type="date" id="im-ersatz" value="${R.nachtDatum()}" style="margin-top:6px"></label>` : ''}
@@ -483,14 +483,15 @@ const A = {
   imlesen: () => { const t = $('#im-text').value; if (!t.trim()) return melde('Wähle eine Datei oder füge Text ein.'); importVorschau(t); },
   imfertig: async e => {
     if (!im?.neu.length) return; e.disabled = true;
-    const ersatz = $('#im-ersatz')?.value || R.nachtDatum(), tage = new Map([...S.naechte.values()].map(n => [n.datum, n])), naechte = new Map(), jetztIso = new Date().toISOString();
+    const ersatz = $('#im-ersatz')?.value || R.nachtDatum(), tage = new Map([...S.naechte.values()].map(n => [n.datum, n])), naechte = new Map(), jetztIso = new Date().toISOString(), mo = I.legeMotiveAn(im.r.motive || [], [...S.motive.values()], K.neueId, new Date(Date.now() + 1).toISOString());
     const neue = im.neu.map(t => {
       const d = t.datum || ersatz; let n = tage.get(d);
       if (!n || n.ohne) { n = { ...(n || neueNacht(d)), ohne: false }; tage.set(d, n); naechte.set(d, n); }
-      return { id: K.neueId(), art: 'traum', nacht: n.id, titel: t.titel, text: t.text, zeit: t.zeit || new Date(d + 'T06:00').toISOString(), geaendert: null, importiert: jetztIso, klarheit: null, luzid: t.luzid, kontrolle: null, gefuehle: [], notiz: t.notiz, deutung: '', links: [] };
+      return { id: K.neueId(), art: 'traum', nacht: n.id, titel: t.titel, text: t.text, zeit: t.zeit || new Date(d + 'T06:00').toISOString(), geaendert: null, importiert: jetztIso, klarheit: null, luzid: t.luzid, kontrolle: t.kontrolle || null, gefuehle: (t.gefuehle || []).filter(g => GEFUEHLE.includes(g)), notiz: t.notiz, deutung: '',
+        links: (t.links || []).map(l => ({ motiv: mo.id.get(l.motiv), status: 'bestaetigt', stelle: l.stelle, hand: !l.stelle })) };
     });
-    try { await sichere([...naechte.values(), ...neue]); } catch (x) { e.disabled = false; throw x; }
-    im = null; geh('#/muster', true); melde(zahl(neue.length, 'Traum', 'Träume') + ' übernommen');
+    try { await sichere([...mo.neu, ...naechte.values(), ...neue]); } catch (x) { e.disabled = false; throw x; }
+    im = null; geh(mo.id.size ? '#/regal' : '#/muster', true); melde(zahl(neue.length, 'Traum', 'Träume') + ' übernommen');
   },
   sichern: () => speichereDatei(),
   einspielen: async () => { const text = await waehleDatei(); if (!text) return; let s; try { s = D.liesSicherung(text); } catch (x) { return melde(x.message); } datei = s; oeffneBlatt(h`<h2 id="blatt-titel">Sicherung einspielen</h2><form id="mischen" class="stapel"><p class="klein">Fehlende Einträge kommen dazu. Was hier schon steht, bleibt unverändert.</p><input class="feld" type="password" id="mischpw" aria-label="Passwort oder Wiederherstellungscode der Sicherung" placeholder="Passwort oder Code der Sicherung" required><p class="fehlertext" id="fehler" role="alert"></p><button class="knopf">Einspielen</button></form>`); },

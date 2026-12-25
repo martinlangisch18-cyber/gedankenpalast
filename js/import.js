@@ -106,6 +106,18 @@ function ausText(text, mdy) {
   return { traeume: l.filter(t => t.text), leer: l.filter(t => !t.text).length, ignoriert: [], vorspann: bau(vorspann) };
 }
 
+// Vorbereitete Träume mit Motiven: { app: 'gedankenpalast-traeume', motive: [{ name, typ, ober, varianten, bild }], traeume: [{ datum, titel, text, luzid, kontrolle, gefuehle, links: [{ motiv, stelle }] }] }
+function ausPaket(j) {
+  const s = v => typeof v === 'string' ? v.trim() : '', eins = (v, l, sonst) => l.includes(v) ? v : sonst, je = new Map();
+  const motive = (Array.isArray(j.motive) ? j.motive : []).filter(m => s(m?.name)).map(m => ({ name: s(m.name), typ: eins(m.typ, ['ort', 'person', 'handlung', 'symbol'], 'symbol'), ober: s(m.ober) || null, varianten: (m.varianten || []).map(s).filter(Boolean), bild: Number.isInteger(m.bild) && m.bild >= 0 ? m.bild : 0 }));
+  const namen = new Set(motive.map(m => m.name)), alle = (Array.isArray(j.traeume) ? j.traeume : []).map(t => {
+    const d = liesDatum(s(t?.datum)), n = je.get(d?.datum) || 0; je.set(d?.datum, n + 1);
+    return { datum: d?.datum || null, zeit: d ? new Date(+new Date(d.zeit) + n * 1000).toISOString() : null, titel: s(t?.titel), text: typeof t?.text === 'string' ? t.text : '', notiz: s(t?.notiz), luzid: eins(t?.luzid, ['luzid', 'nicht', 'verdacht'], 'unklar'),
+      kontrolle: eins(t?.kontrolle, ['keine', 'etwas', 'viel'], null), gefuehle: (t?.gefuehle || []).map(s).filter(Boolean), links: (t?.links || []).filter(l => namen.has(l?.motiv)).map(l => ({ motiv: l.motiv, stelle: s(l.stelle) })) };
+  });
+  return { traeume: alle.filter(t => t.text.trim()), leer: alle.filter(t => !t.text.trim()).length, ignoriert: [], motive };
+}
+
 // Ergebnis: { traeume: [{ datum, zeit, titel, text, luzid, notiz }], leer, ignoriert: [Spalten], vorspann, unklar }
 export function lies(text, mdyWahl = null) {
   text = text.replace(/^\uFEFF/, '').normalize('NFC');
@@ -113,6 +125,7 @@ export function lies(text, mdyWahl = null) {
   if (/^\s*[[{]/.test(text)) {
     let j; try { j = JSON.parse(text); } catch {}
     if (j?.app === 'gedankenpalast') throw new Error('Das ist eine Sicherung aus dem Gedankenpalast. Nimm dafür „Sicherung einspielen“.');
+    if (j?.app === 'gedankenpalast-traeume') return dazu(ausPaket(j));
     if (j) {
       if (Array.isArray(j) && j.length && j.every(x => typeof x === 'string')) return dazu(ausZeilen(j.map(text => ({ text })), mdy));
       const best = listen(j).map(l => ausZeilen(l, mdy)).map(r => [r, r.traeume.reduce((a, t) => a + t.text.length + (t.datum ? 500 : 0), 0)]).sort((a, b) => b[1] - a[1])[0];
@@ -125,6 +138,18 @@ export function lies(text, mdyWahl = null) {
   }
   if (z.length && breite > 1 && z.every(x => x.length === breite) && z.every(x => x.some(f => liesDatum(f, mdy))) && /["\t;]/.test(text)) return dazu(ausZeilen(z.map(x => Object.fromEntries(x.map((f, i) => ['Spalte ' + (i + 1), f]))), mdy));
   return dazu(ausText(text, mdy));
+}
+// Fehlende Motive anlegen, gleichnamige weiterverwenden. Gibt neue Motive und die Zuordnung Name -> id zurück.
+export function legeMotiveAn(motive, vorhanden, neueId, seit) {
+  const id = new Map(), neu = [], such = new Map(vorhanden.map(m => [wort(m.name), m]));
+  let pos = vorhanden.reduce((a, m) => Math.max(a, m.pos), -1);
+  for (const m of motive) {
+    const alt = such.get(wort(m.name)); if (alt) { id.set(m.name, alt.id); continue; }
+    const n = { id: neueId(), art: 'motiv', typ: m.typ, name: m.name, varianten: m.varianten, ober: null, bild: m.bild, zeichen: '', favorit: false, pos: ++pos, seit, rueckwirkend: false };
+    neu.push(n); such.set(wort(m.name), n); id.set(m.name, n.id);
+  }
+  for (const m of motive) { const n = neu.find(x => x.id === id.get(m.name)), o = id.get(m.ober); if (n && !n.ober && o && o !== n.id && neu.find(x => x.id === o)?.ober !== n.id) n.ober = o; }
+  return { neu, id };
 }
 export const fingerabdruck = (datum, text) => datum + '|' + wort(text).replace(/[^\p{L}\p{N}]/gu, '');
 // Dateien ohne UTF-8 (ältere Windows-Exporte) werden als Windows-1252 gelesen.

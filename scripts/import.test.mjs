@@ -29,3 +29,12 @@ test('Dateien: Windows-1252, ZIP und eigene Sicherung', () => {
   assert.equal(I.dekodiere(new Uint8Array([0x42, 0x72, 0xfc, 0x63, 0x6b, 0x65]).buffer), 'Brücke');
   assert.throws(() => I.dekodiere(new Uint8Array([0x50, 0x4b, 3, 4]).buffer)); assert.throws(() => I.lies('{"app":"gedankenpalast"}'));
 });
+
+test('Vorbereitetes Paket: Motive, Verknüpfungen und Reihenfolge bleiben', () => {
+  const r = I.lies(JSON.stringify({ app: 'gedankenpalast-traeume', motive: [{ name: 'Wasser', typ: 'symbol' }, { name: 'See', typ: 'ort', ober: 'Wasser', varianten: ['Weiher'] }],
+    traeume: [{ datum: '2025-01-02', titel: 'A', text: 'Am Weiher.', luzid: 'luzid', kontrolle: 'viel', gefuehle: ['Ruhe'], links: [{ motiv: 'See', stelle: 'Weiher' }, { motiv: 'Fehlt' }] }, { datum: '2025-01-02', text: 'Zwei', luzid: 'quatsch' }, { datum: '2025-01-03', text: '' }] }));
+  assert.equal(r.traeume.length, 2); assert.equal(r.leer, 1); assert.deepEqual(r.traeume[0].links, [{ motiv: 'See', stelle: 'Weiher' }]);
+  assert.equal(r.traeume[1].luzid, 'unklar'); assert.ok(r.traeume[0].zeit < r.traeume[1].zeit);
+  let k = 0; const m = I.legeMotiveAn(r.motive, [{ id: 'alt', name: 'wasser', pos: 4 }], () => 'n' + ++k, 'x');
+  assert.equal(m.neu.length, 1); assert.equal(m.neu[0].ober, 'alt'); assert.equal(m.neu[0].pos, 5); assert.equal(m.id.get('Wasser'), 'alt');
+});
