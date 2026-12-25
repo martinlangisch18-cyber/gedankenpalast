@@ -38,3 +38,10 @@ test('Vorbereitetes Paket: Motive, Verknüpfungen und Reihenfolge bleiben', () =
   let k = 0; const m = I.legeMotiveAn(r.motive, [{ id: 'alt', name: 'wasser', pos: 4 }], () => 'n' + ++k, 'x');
   assert.equal(m.neu.length, 1); assert.equal(m.neu[0].ober, 'alt'); assert.equal(m.neu[0].pos, 5); assert.equal(m.id.get('Wasser'), 'alt');
 });
+
+test('Ergänzen: nur Fehlendes kommt dazu, Eigenes und Verworfenes bleibt', () => {
+  const alt = { id: 't', titel: 'Meiner', luzid: 'nicht', kontrolle: null, gefuehle: ['Wut'], links: [{ motiv: 'a', status: 'verworfen', stelle: '' }] }, id = n => ({ A: 'a', B: 'b' })[n];
+  const neu = { titel: 'Anderer', luzid: 'luzid', kontrolle: 'viel', gefuehle: ['Wut', 'Neid'], links: [{ motiv: 'A', stelle: 'x' }, { motiv: 'B', stelle: '' }] }, r = I.ergaenze(alt, neu, id);
+  assert.equal(r.titel, 'Meiner'); assert.equal(r.luzid, 'nicht'); assert.equal(r.kontrolle, null); assert.deepEqual(r.gefuehle, ['Wut', 'Neid']);
+  assert.deepEqual(r.links.map(l => [l.motiv, l.status]), [['a', 'verworfen'], ['b', 'bestaetigt']]); assert.equal(I.ergaenze(r, neu, id), null);
+});

@@ -422,14 +422,14 @@ function importSeite() {
 function importVorschau(text, mdy = null) {
   const ziel = $('#im-vorschau');
   try { im = { text, r: I.lies(text, mdy) }; } catch (x) { im = null; ziel.innerHTML = teil(h`<p class="fehlertext">${x.message}</p>`); return; }
-  const { r } = im, da = new Set(alle().map(t => I.fingerabdruck(datum(t), t.text))); im.neu = []; im.doppelt = 0;
-  for (const t of r.traeume) { const f = I.fingerabdruck(t.datum, t.text); if (t.datum && da.has(f)) im.doppelt++; else { da.add(f); im.neu.push(t); } }
+  const { r } = im, da = new Map(alle().map(t => [I.fingerabdruck(datum(t), t.text), t])), name = n => [...S.motive.values()].find(m => R.wort(m.name) === R.wort(n))?.id; im.neu = []; im.doppelt = 0; im.mehr = [];
+  for (const t of r.traeume) { const f = I.fingerabdruck(t.datum, t.text); if (t.links) t.gefuehle = t.gefuehle.filter(g => GEFUEHLE.includes(g)); if (t.datum && da.has(f)) { const alt = da.get(f); if (r.motive && alt && I.ergaenze(alt, t, name)) im.mehr.push([alt.id, t]); else im.doppelt++; } else { da.set(f, null); im.neu.push(t); } }
   const n = im.neu, d = n.filter(t => t.datum).map(t => t.datum).sort(), ohne = n.length - d.length;
-  const hinweise = [r.motive?.length && `Mit ${zahl(r.motive.length, 'Motiv', 'Motiven')} schon verknüpft.`, im.doppelt && `${zahl(im.doppelt, 'Traum ist', 'Träume sind')} schon da und ${im.doppelt === 1 ? 'wird' : 'werden'} übersprungen.`, r.leer && `${zahl(r.leer, 'Eintrag', 'Einträge')} ohne Text ${r.leer === 1 ? 'fehlt' : 'fehlen'}.`, r.ignoriert.length && `Nicht übernommen: ${r.ignoriert.join(', ')}.`, r.vorspann && `Vor dem ersten Datum steht Text, der nicht übernommen wird: „${anfang(r.vorspann, 60)}“`].filter(Boolean);
-  ziel.innerHTML = teil(h`<h2>${n.length ? zahl(n.length, 'Traum', 'Träume') + ' gefunden' : 'Nichts Neues gefunden'}</h2>${d.length ? h`<p class="klein">${datumKurz(d[0])} bis ${datumKurz(d.at(-1))}</p>` : ''}${hinweise.map(x => h`<p class="klein" style="margin-top:6px">${x}</p>`)}
+  const hinweise = [r.motive?.length && `Mit ${zahl(r.motive.length, 'Motiv', 'Motiven')} schon verknüpft.`, im.mehr.length && `${zahl(im.mehr.length, 'vorhandener Traum bekommt', 'vorhandene Träume bekommen')} fehlende Motive, Gefühle und Angaben dazu. Deine Texte und eigenen Angaben bleiben.`, im.doppelt && `${zahl(im.doppelt, 'Traum ist', 'Träume sind')} schon da und ${im.doppelt === 1 ? 'wird' : 'werden'} übersprungen.`, r.leer && `${zahl(r.leer, 'Eintrag', 'Einträge')} ohne Text ${r.leer === 1 ? 'fehlt' : 'fehlen'}.`, r.ignoriert.length && `Nicht übernommen: ${r.ignoriert.join(', ')}.`, r.vorspann && `Vor dem ersten Datum steht Text, der nicht übernommen wird: „${anfang(r.vorspann, 60)}“`].filter(Boolean);
+  ziel.innerHTML = teil(h`<h2>${n.length ? zahl(n.length, 'Traum', 'Träume') + ' gefunden' : im.mehr.length ? zahl(im.mehr.length, 'Traum', 'Träume') + ' ergänzen' : 'Nichts Neues gefunden'}</h2>${d.length ? h`<p class="klein">${datumKurz(d[0])} bis ${datumKurz(d.at(-1))}</p>` : ''}${hinweise.map(x => h`<p class="klein" style="margin-top:6px">${x}</p>`)}
     ${r.unklar ? h`<p class="klein mt" style="margin-bottom:8px">Was bedeutet 03/04/2025 in deiner Datei?</p>${auswahl('mdy', { 0: '3. April', 1: '4. März' }, +r.mdy)}` : ''}
     ${ohne ? h`<label class="klein mt" style="display:block">${zahl(ohne, 'Traum hat', 'Träume haben')} kein Datum. Einsortieren unter<input class="feld" type="date" id="im-ersatz" value="${R.nachtDatum()}" style="margin-top:6px"></label>` : ''}
-    ${n.length ? h`<h3>So sehen ${n.length > 3 ? 'die ersten drei' : 'sie'} aus</h3><div class="zeilen">${n.slice(0, 3).map(t => h`<div class="eintrag"><span class="klein">${t.datum ? datumKurz(t.datum) : 'Ohne Datum'}${t.luzid === 'luzid' ? ' · Luzid' : ''}</span>${t.titel ? h`<strong>${t.titel}</strong>` : ''}<p>${anfang(t.text, 220)}</p></div>`)}</div><button class="knopf mt" data-tu="imfertig">${zahl(n.length, 'Traum', 'Träume')} übernehmen</button>` : ''}`);
+    ${n.length ? h`<h3>So sehen ${n.length > 3 ? 'die ersten drei' : 'sie'} aus</h3><div class="zeilen">${n.slice(0, 3).map(t => h`<div class="eintrag"><span class="klein">${t.datum ? datumKurz(t.datum) : 'Ohne Datum'}${t.luzid === 'luzid' ? ' · Luzid' : ''}</span>${t.titel ? h`<strong>${t.titel}</strong>` : ''}<p>${anfang(t.text, 220)}</p></div>`)}</div>` : ''}${n.length || im.mehr.length ? h`<button class="knopf mt" data-tu="imfertig">${n.length ? zahl(n.length, 'Traum', 'Träume') + ' übernehmen' : zahl(im.mehr.length, 'Traum', 'Träume') + ' ergänzen'}</button>` : ''}`);
   ziel.scrollIntoView({ block: 'start' });
 }
 
@@ -488,7 +488,7 @@ const A = {
   deutung: e => oeffneBlatt(h`<h2 id="blatt-titel">Deutung</h2><form id="deutungform" data-t="${e.dataset.t}" class="stapel"><p class="klein">Steht getrennt vom Traum und zählt bei den Motiven nicht mit.</p><textarea class="feld" id="deutungtext" aria-label="Deutung" style="min-height:180px">${S.traeume.get(e.dataset.t).deutung}</textarea><div class="zwei"><button type="button" class="knopf leise" data-tu="blattzu">Abbrechen</button><button class="knopf">Speichern</button></div></form>`),
   imlesen: () => { const t = $('#im-text').value; if (!t.trim()) return melde('Wähle eine Datei oder füge Text ein.'); importVorschau(t); },
   imfertig: async e => {
-    if (!im?.neu.length) return; e.disabled = true;
+    if (!im?.neu.length && !im?.mehr.length) return; e.disabled = true;
     const ersatz = $('#im-ersatz')?.value || R.nachtDatum(), tage = new Map([...S.naechte.values()].map(n => [n.datum, n])), naechte = new Map(), jetztIso = new Date().toISOString(), mo = I.legeMotiveAn(im.r.motive || [], [...S.motive.values()], K.neueId, new Date(Date.now() + 1).toISOString());
     const neue = im.neu.map(t => {
       const d = t.datum || ersatz; let n = tage.get(d);
@@ -496,8 +496,9 @@ const A = {
       return { id: K.neueId(), art: 'traum', nacht: n.id, titel: t.titel, text: t.text, zeit: t.zeit || new Date(d + 'T06:00').toISOString(), geaendert: null, importiert: jetztIso, klarheit: null, luzid: t.luzid, kontrolle: t.kontrolle || null, gefuehle: (t.gefuehle || []).filter(g => GEFUEHLE.includes(g)), notiz: t.notiz, deutung: '',
         links: (t.links || []).map(l => ({ motiv: mo.id.get(l.motiv), status: 'bestaetigt', stelle: l.stelle, hand: !l.stelle })) };
     });
-    try { await sichere([...mo.neu, ...naechte.values(), ...neue]); } catch (x) { e.disabled = false; throw x; }
-    im = null; geh(mo.id.size ? '#/regal' : '#/muster', true); melde(zahl(neue.length, 'Traum', 'Träume') + ' übernommen');
+    const mehr = im.mehr.map(([id, t]) => S.traeume.has(id) && I.ergaenze(S.traeume.get(id), t, n => mo.id.get(n))).filter(Boolean);
+    try { await sichere([...mo.neu, ...naechte.values(), ...neue, ...mehr]); } catch (x) { e.disabled = false; throw x; }
+    im = null; geh(mo.id.size ? '#/regal' : '#/muster', true); melde([neue.length && zahl(neue.length, 'Traum', 'Träume') + ' übernommen', mehr.length && zahl(mehr.length, 'Traum', 'Träume') + ' ergänzt'].filter(Boolean).join(', '));
   },
   sichern: () => speichereDatei(),
   einspielen: async () => { const text = await waehleDatei(); if (!text) return; let s; try { s = D.liesSicherung(text); } catch (x) { return melde(x.message); } datei = s; oeffneBlatt(h`<h2 id="blatt-titel">Sicherung einspielen</h2><form id="mischen" class="stapel"><p class="klein">Fehlende Einträge kommen dazu. Was hier schon steht, bleibt unverändert.</p><input class="feld" type="password" id="mischpw" aria-label="Passwort oder Wiederherstellungscode der Sicherung" placeholder="Passwort oder Code der Sicherung" required><p class="fehlertext" id="fehler" role="alert"></p><button class="knopf">Einspielen</button></form>`); },
@@ -630,4 +631,9 @@ document.addEventListener('visibilitychange', () => {
 });
 history.scrollRestoration = 'manual';
 if (new URLSearchParams(location.search).has('demo')) A.demo(); else start().catch(fehlerZeigen);
-if ('serviceWorker' in navigator && !['localhost', '127.0.0.1'].includes(location.hostname)) navigator.serviceWorker.register('sw.js');
+if ('serviceWorker' in navigator && !['localhost', '127.0.0.1'].includes(location.hostname)) {
+  const sw = navigator.serviceWorker, hatte = !!sw.controller;
+  // Neue Version: gesperrt sofort neu laden, sonst erst beim nächsten Öffnen, damit nichts Getipptes verloren geht.
+  sw.addEventListener('controllerchange', () => { if (!hatte) return; if (!S && ![...document.querySelectorAll('input')].some(x => x.value)) location.reload(); else if (S) melde('Neue Version geladen. Sie gilt beim nächsten Öffnen.'); });
+  sw.register('sw.js').then(r => document.addEventListener('visibilitychange', () => { if (!document.hidden) r.update().catch(() => {}); })).catch(() => {});
+}

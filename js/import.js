@@ -151,6 +151,17 @@ export function legeMotiveAn(motive, vorhanden, neueId, seit) {
   for (const m of motive) { const n = neu.find(x => x.id === id.get(m.name)), o = id.get(m.ober); if (n && !n.ober && o && o !== n.id && neu.find(x => x.id === o)?.ober !== n.id) n.ober = o; }
   return { neu, id };
 }
+// Vorhandenen Traum aus einem Paket ergänzen: nur Fehlendes kommt dazu, Eigenes und Verworfenes bleibt. null = nichts zu tun
+export function ergaenze(alt, neu, id) {
+  const links = (neu.links || []).filter(l => !id(l.motiv) || !(alt.links || []).some(x => x.motiv === id(l.motiv))), gefuehle = (neu.gefuehle || []).filter(g => !alt.gefuehle.includes(g));
+  const dazu = {};
+  if (links.length) dazu.links = [...alt.links, ...links.map(l => ({ motiv: id(l.motiv), status: 'bestaetigt', stelle: l.stelle, hand: !l.stelle }))];
+  if (gefuehle.length) dazu.gefuehle = [...alt.gefuehle, ...gefuehle];
+  if (alt.luzid === 'unklar' && neu.luzid !== 'unklar') dazu.luzid = neu.luzid;
+  if (!alt.kontrolle && neu.kontrolle && (dazu.luzid || alt.luzid) === neu.luzid) dazu.kontrolle = neu.kontrolle;
+  if (!alt.titel && neu.titel) dazu.titel = neu.titel;
+  return Object.keys(dazu).length ? { ...alt, ...dazu } : null;
+}
 export const fingerabdruck = (datum, text) => datum + '|' + wort(text).replace(/[^\p{L}\p{N}]/gu, '');
 // Dateien ohne UTF-8 (ältere Windows-Exporte) werden als Windows-1252 gelesen.
 export function dekodiere(puffer) {
