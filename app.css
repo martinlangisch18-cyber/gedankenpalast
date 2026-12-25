@@ -105,3 +105,31 @@ dialog { width: min(520px, 100%); max-height: calc(100dvh - 40px - env(safe-area
 dialog h2 { margin: 0 0 14px; } .vorschau { max-height: 34svh; overflow: auto; white-space: pre-wrap; padding: 14px; border: 1px solid var(--y-linie); border-radius: 10px; background: var(--y-grund); font-size: .95rem; }
 .schalterzeile { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 56px; } .bilderwahl { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 10px; } .bilderwahl button { padding: 6px; border: 1px solid transparent; border-radius: 10px; background: none; cursor: pointer; } .bilderwahl button[aria-pressed="true"] { border-color: var(--y-champagner); background: var(--y-flaeche-hoch); }
 .mond { width: 1.05em; height: 1.05em; margin-right: .45em; vertical-align: -.16em; color: var(--y-champagner); }
+
+/* Lesemodus: Papierseite nach der Vorlage „Aus dem Regal ins Buch“. Weicht mit Papierfarben und Kursive bewusst von der Design-DNA ab. */
+@font-face { font-family: 'EB Garamond'; src: url('fonts/eb-garamond-400.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'Cormorant Kursiv'; src: url('fonts/cormorant-400-kursiv.woff2') format('woff2'); font-style: italic; font-weight: 400; font-display: swap; }
+.liest { overflow: hidden; } .liest #nav { display: none; } .liest main { max-width: none; padding: 0; }
+.lesebuch { --papier: #F5E8D4; --tinte: #39251C; --bronze: #926130; --kante: #BF9E78; --schrift: 1.25rem; position: fixed; inset: 0; width: min(100%, 620px); margin: auto; overflow: hidden; isolation: isolate; color: var(--tinte); background: var(--papier); touch-action: pan-y pinch-zoom; box-shadow: 0 10px 60px #000; }
+.lesebuch.nacht { --papier: #171D29; --tinte: #F4E3C9; --bronze: #D8AF73; --kante: #766452; } .lesebuch.g1 { --schrift: 1.45rem; } .lesebuch.g2 { --schrift: 1.7rem; }
+.lesebuch.zieht { user-select: none; -webkit-user-select: none; }
+.blattseite, .blattfalz, .blattschatten { position: absolute; inset: 0; } .blattschatten { z-index: 2; pointer-events: none; } .blattfalz { z-index: 4; pointer-events: none; }
+.blattseite { background: linear-gradient(90deg, #190f0638, transparent 6%, transparent 96%, #24130728), var(--papier); }
+.blattfalz { background: linear-gradient(var(--winkel), transparent var(--a), #361c0b42 var(--b), #fff3 var(--c), #28140548 var(--d)), var(--papier); } .nacht .blattfalz { background: linear-gradient(var(--winkel), #0005 var(--a), #0004 var(--b), #cfdcff24 var(--c), #0007 var(--d)), #1d2433; }
+.blattseite::before, .blattfalz::before { content: ""; position: absolute; inset: 0; background: url('img/papier.svg'); opacity: .14; pointer-events: none; }
+.blattseite::after { content: ""; position: absolute; inset: 0 0 0 auto; width: 6px; background: repeating-linear-gradient(90deg, var(--kante) 0, var(--papier) 2px); box-shadow: -1px 0 2px #3212; pointer-events: none; }
+.blattrolle { position: absolute; inset: 0; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; touch-action: pan-y pinch-zoom; } .blattrolle::-webkit-scrollbar { display: none; }
+.blattinhalt { position: relative; min-height: 100%; display: flex; flex-direction: column; text-align: center; padding: calc(70px + env(safe-area-inset-top)) 10% calc(84px + env(safe-area-inset-bottom)); }
+.blattband { position: absolute; right: 8%; top: 0; width: 23px; height: calc(94px + env(safe-area-inset-top)); background: repeating-linear-gradient(45deg, #fff2 0 1px, transparent 1px 3px), linear-gradient(90deg, #3b508a, #a4b9ed, #647ab5); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 86%, 0 100%); }
+.blattschmuck, .blattinhalt footer { display: flex; align-items: center; justify-content: center; gap: 14px; color: var(--bronze); } .blattschmuck::before, .blattschmuck::after, .blattinhalt footer::before, .blattinhalt footer::after { content: ""; height: 1px; width: 22%; background: currentColor; opacity: .75; }
+.blattschmuck .mond { width: 30px; height: 30px; margin: 0; color: inherit; }
+.blattinhalt time { margin: 20px 0 36px; font: 400 .82rem 'EB Garamond', Georgia, serif; text-transform: uppercase; letter-spacing: .19em; }
+.blattinhalt h1 { font: italic 400 clamp(2.05rem, 9.4vw, 2.56rem)/1.13 'Cormorant Kursiv', 'Palatino Linotype', Georgia, serif; letter-spacing: 0; margin: 0 0 36px; hyphens: auto; }
+.blatttext { text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; font: 400 var(--schrift)/1.53 'EB Garamond', 'Iowan Old Style', Georgia, serif; margin: 0 0 42px; } .blatttext.leer { text-align: center; opacity: .75; }
+.blatttext.initiale::first-letter { float: left; font-size: 3.2em; line-height: .89; margin: 4px 6px 0 0; }
+.blattinhalt footer { margin-top: auto; font: 400 1rem 'EB Garamond', Georgia, serif; letter-spacing: .08em; font-variant-numeric: tabular-nums; } .blattinhalt footer span { color: var(--tinte); }
+.buchleiste { position: absolute; z-index: 6; left: 50%; transform: translateX(-50%); display: flex; gap: 2px; padding: 3px; border: 1px solid #f3d6ac40; border-radius: 26px; background: #12151bf5; color: #F3D6AC; transition: opacity .18s, visibility .18s; }
+.buchleiste.oben { top: calc(8px + env(safe-area-inset-top)); } .buchleiste.unten { bottom: calc(14px + env(safe-area-inset-bottom)); }
+.buchleiste button { display: inline-flex; align-items: center; justify-content: center; min-width: 46px; min-height: 44px; padding: 0 13px; border: 0; border-radius: 22px; background: none; font-size: .94rem; white-space: nowrap; cursor: pointer; } .buchleiste button:hover { background: #ffffff15; } .buchleiste button:disabled { opacity: .35; cursor: default; }
+.ohneleiste .buchleiste { opacity: 0; visibility: hidden; }
+.lesebuch:not(.nacht)::after { content: ""; position: absolute; z-index: 5; inset: 0 0 auto; height: calc(env(safe-area-inset-top) * 1.1); background: linear-gradient(#39251cb0, #39251c70 60%, transparent); pointer-events: none; }

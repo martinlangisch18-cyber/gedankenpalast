@@ -6,6 +6,7 @@ import { demo } from './demo.js';
 import * as I from './import.js';
 import * as G from './abgleich.js';
 import { PHASEN, phase, mondbild } from './mond.js';
+import { buch as bucheOeffnen } from './buch.js';
 
 /* ---------- Kleine Helfer ---------- */
 class Roh { constructor(s) { this.s = s; } toString() { return this.s; } }
@@ -94,27 +95,31 @@ const NAV = [['palast', 'Palast', '#/'], ['regal', 'Regal', '#/regal'], ['muster
 const rollstand = new Map();
 let jetzt = '';
 function geh(hash, ersetze) {
-  if (!ersetze) rollstand.set(jetzt, scrollY);
-  history[ersetze ? 'replaceState' : 'pushState'](null, '', hash);
+  if (!ersetze) merkeStand();
+  history[ersetze ? 'replaceState' : 'pushState'](ersetze ? history.state : { von: jetzt }, '', hash);
   zeige(0);
 }
+const merkeStand = () => rollstand.set(jetzt, { y: scrollY, quer: [...app.querySelectorAll('.buecher')].map(x => x.scrollLeft), buch: lese?.rolle });
 const zurueck = weg => history.length > 1 && rollstand.size ? history.back() : geh(weg || '#/', true);
 function zeige(rolle) {
   if (blatt.open) blatt.close();
   if (!S) return;
   if (ed && !location.hash.startsWith('#/schreiben/' + ed.t.id)) schliesseEntwurf();
   const [weg, frage] = (location.hash.slice(2) || '').split('?'), [seite = '', ...rest] = weg.split('/'), q = new URLSearchParams(frage);
-  const bau = { '': palast, regal, muster, suche, traum: traumSeite, neu: editor, schreiben: editor, motiv: motivSeite, pruefen, nacht: nachtSeite, mehr, import: importSeite, abgleich: abgleichSeite }[seite] || palast;
-  jetzt = location.hash;
+  const bau = { '': palast, regal, muster, suche, traum: buchSeite, details: traumSeite, neu: editor, schreiben: editor, motiv: motivSeite, pruefen, nacht: nachtSeite, mehr, import: importSeite, abgleich: abgleichSeite }[seite] || palast;
+  const stand = rolle === undefined ? rollstand.get(location.hash) : null;
+  jetzt = location.hash; lese?.zu(); lese = null; kontexte.clear();
   document.body.className = seite === 'neu' || seite === 'schreiben' ? 'schreibt' : '';
-  const bereich = { '': 'palast', regal: 'regal', traum: 'regal', motiv: 'regal', muster: 'muster', pruefen: 'muster', suche: 'suche' }[seite];
+  const bereich = { '': 'palast', regal: 'regal', traum: 'regal', details: 'regal', motiv: 'regal', muster: 'muster', pruefen: 'muster', suche: 'suche' }[seite];
   nav.innerHTML = teil(NAV.map(([id, name, ziel]) => h`<a href="${ziel}" ${bereich === id ? roh('aria-current="page"') : ''}>${i(id)}${name}</a>`));
   const inhalt = bau(rest, q);
   if (inhalt) setze(inhalt);
-  scrollTo(0, rolle ?? rollstand.get(jetzt) ?? 0);
+  if (seite === 'suche') sucheTreffer();
+  scrollTo(0, rolle ?? stand?.y ?? 0);
+  if (stand) { app.querySelectorAll('.buecher').forEach((x, n) => { if (stand.quer[n]) x.scrollLeft = stand.quer[n]; }); if (lese && stand.buch) lese.rolle = stand.buch; }
   if (ab?.wartet) plane(500);
 }
-function setze(inhalt) { app.innerHTML = (S?.demo && !document.body.classList.contains('schreibt') ? teil(h`<p class="klein" style="position:relative;z-index:3;text-align:center">Beispielträume, nichts wird gespeichert. <button class="textlink" data-tu="sperren">Beenden</button></p>`) : '') + teil(inhalt); }
+function setze(inhalt) { app.innerHTML = (S?.demo && !/schreibt|liest/.test(document.body.className) ? teil(h`<p class="klein" style="position:relative;z-index:3;text-align:center">Beispielträume, nichts wird gespeichert. <button class="textlink" data-tu="sperren">Beenden</button></p>`) : '') + teil(inhalt); }
 const kopf = (weg, rechts) => h`<div class="kopf"><button class="nackt" data-tu="zurueck" data-weg="${weg || '#/'}" aria-label="Zurück">${i('zurueck')}</button>${rechts || ''}</div>`;
 const auswahl = (name, werte, ist, klasse = '') => h`<div class="segment ${klasse}" role="group" data-name="${name}">${Object.entries(werte).map(([k, v]) => h`<button type="button" data-tu="waehle" data-wert="${k}" aria-pressed="${String(ist) === k}">${v}</button>`)}</div>`;
 
@@ -149,7 +154,7 @@ function buch(t, ohne) {
 }
 function brett(name, l, ziel, ohne = [], max = 24) {
   const schild = h`<span class="schild">${name}<span class="n">${l.length.toLocaleString('de-DE')}</span>${ziel ? i('weiter') : ''}</span>`;
-  return h`<section class="fach"><div class="buecher">${l.slice(0, max).map(t => buch(t, ohne))}${l.length > max && ziel ? h`<a class="buch mehr" href="${ziel}" style="--h:130px" aria-label="Alle ${l.length} auf diesem Brett">+${l.length - max}</a>` : ''}</div>
+  return h`<section class="fach" data-kontext="${kontext(l)}"><div class="buecher">${l.slice(0, max).map(t => buch(t, ohne))}${l.length > max && ziel ? h`<a class="buch mehr" href="${ziel}" style="--h:130px" aria-label="Alle ${l.length} auf diesem Brett">+${l.length - max}</a>` : ''}</div>
     ${ziel ? h`<a class="brett" href="${ziel}" aria-label="Brett ${name} öffnen, ${traeumeText(l.length)}">${schild}</a>` : h`<div class="brett">${schild}</div>`}</section>`;
 }
 function regal(_, q) {
@@ -182,7 +187,7 @@ function regal(_, q) {
     ${pfad.length > 1 || (pfad.length && monat) ? h`<div class="pfad" aria-label="Gewählte Zusammenhänge">${pfad.map(k => h`<a class="marke-weg" href="${mit({ p: pfad.filter(x => x !== k).join(','), n: '' })}" aria-label="${kName(k)} entfernen">${kName(k)}${i('zu')}</a>`)}</div>` : ''}
     ${m ? raumInfo(m, drin) : ''}
     ${S.traeume.size ? h`<div class="segment mt" role="group" aria-label="Regal beschriften nach">${[['z', 'Zusammenhang'], ['zeit', 'Zeit'], ['liste', 'Liste']].map(([k, v]) => h`<button data-tu="weg" data-ziel="${mit({ o: k, f: '', n: '', z: '' })}" aria-pressed="${o === k}">${v}</button>`)}</div>` : ''}
-    ${filter}${stuecke.length ? h`<div class="${o === 'liste' ? 'zeilen mt' : 'regal'}">${stuecke}</div>` : h`<p class="klein mt">${S.traeume.size ? 'Auf diesem Brett steht noch nichts.' : 'Hier stehen bald deine Träume. Jedes bestätigte Motiv wird zur Beschriftung eines Bretts.'}</p>`}
+    ${filter}${stuecke.length ? h`<div class="${o === 'liste' ? 'zeilen mt' : 'regal'}" ${o === 'liste' ? roh(`data-kontext="${kontext(drin)}"`) : ''}>${stuecke}</div>` : h`<p class="klein mt">${S.traeume.size ? 'Auf diesem Brett steht noch nichts.' : 'Hier stehen bald deine Träume. Jedes bestätigte Motiv wird zur Beschriftung eines Bretts.'}</p>`}
     ${mehrDa > 0 ? h`<p class="mt"><button class="knopf leise" data-tu="mehrzeigen" data-ziel="${mit({ n: bis + 15 })}">Weitere anzeigen (${mehrDa.toLocaleString('de-DE')})</button></p>` : ''}`;
 }
 function raumInfo(m, drin) {
@@ -195,6 +200,35 @@ function raumInfo(m, drin) {
 }
 
 /* ---------- Traum lesen ---------- */
+// Das Buch blättert genau durch die Auswahl, aus der es geöffnet wurde. Ohne Auswahl durch alle Träume.
+const kontexte = new Map();
+let lese = null, auswahlIds = null, leisteAn = true;
+const kontext = (l, k = 'k' + kontexte.size) => { kontexte.set(k, l); return k; };
+function buchSeite([id]) {
+  const da = x => S.traeume.has(x); let ids = auswahlIds?.includes(id) ? auswahlIds : null;
+  if (!ids) { if (!da(id)) return palast(); ids = auswahlIds = alle().map(t => t.id); }
+  if (!da(id)) { const k = ids.indexOf(id); id = ids.slice(k + 1).find(da) || ids.slice(0, k).findLast(da); if (!id) return palast(); history.replaceState(history.state, '', '#/traum/' + id); jetzt = location.hash; }
+  ids = auswahlIds = ids.filter(da);
+  document.body.className = 'liest';
+  const nacht = merke.lies('papier', 'nacht') === 'nacht', gross = +merke.lies('leseschrift', 0) || 0;
+  setze(h`<div class="lesebuch ${nacht ? 'nacht' : ''} g${gross}" id="buch" role="region" aria-label="Traumbuch"><p class="sr" id="buch-stand" aria-live="polite"></p>
+    <div class="buchleiste oben"><button data-tu="zurueck" data-weg="#/regal" aria-label="Zurück">${i('zurueck')}</button><button data-tu="ausbuch" data-ziel="details" id="buch-details">Details</button><button data-tu="ausbuch" data-ziel="schreiben">Bearbeiten</button></div>
+    <div class="buchleiste unten"><button data-tu="blaettern" data-r="-1" id="buch-vor" aria-label="Vorheriger Traum">${i('zurueck')}</button><button data-tu="leseschrift" aria-label="Schriftgröße ändern">Aa</button><button data-tu="papier">${nacht ? 'Tag' : 'Nacht'}</button><button data-tu="ton" aria-pressed="${merke.lies('ton') === '1'}">${merke.lies('ton') === '1' ? 'Ton an' : 'Ton aus'}</button><button data-tu="blaettern" data-r="1" id="buch-nach" aria-label="Nächster Traum">${i('weiter')}</button></div></div>`);
+  lese = bucheOeffnen($('#buch'), {
+    ids, id, ton: () => merke.lies('ton') === '1',
+    hole: x => { const t = S.traeume.get(x), d = datum(t); return { datum: alsTag(d).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' }), titel: titel(t), text: t.text, mond: mondbild(phase(d)), band: t.luzid === 'luzid' }; },
+    leiste: an => zeigeLeiste(an ?? !leisteAn),
+    gewechselt: x => { history.replaceState(history.state, '', '#/traum/' + x); jetzt = location.hash; buchStand(true); if (ab?.wartet) plane(500); },
+  });
+  zeigeLeiste(true); buchStand(); return null;
+}
+function zeigeLeiste(an) { leisteAn = an; $('#buch')?.classList.toggle('ohneleiste', !an); }
+function buchStand(ansage) {
+  const t = S.traeume.get(lese.id); if (!t) return zeige(0);
+  $('#buch-vor').disabled = !lese.k; $('#buch-nach').disabled = lese.k === lese.anzahl - 1;
+  const n = R.vorschlaege(t, funde(t), S.motive).length; $('#buch-details').textContent = n ? `Details (${n})` : 'Details';
+  if (ansage) $('#buch-stand').textContent = `${titel(t)}, ${lese.k + 1} von ${lese.anzahl}`;
+}
 function traumSeite([id]) {
   const t = S.traeume.get(id); if (!t) return palast();
   const f = funde(t), fest = new Set(R.bestaetigt(t)), vor = R.vorschlaege(t, f, S.motive), offen = new Map(vor.map(x => [x.id, x]));
@@ -204,11 +238,11 @@ function traumSeite([id]) {
     text.push(h`${t.text.slice(pos, x.von)}`, fest.has(x.id) ? h`<a class="fund" href="${regalLink(['m:' + x.id])}">${t.text.slice(x.von, x.bis)}</a>` : h`<mark class="offen">${t.text.slice(x.von, x.bis)}</mark>`); pos = x.bis;
   }
   text.push(h`${t.text.slice(pos)}`);
-  const l = alle(), k = l.indexOf(t), n = S.naechte.get(t.nacht), woerter = [...new Map(tokens(t).filter(x => /^\p{Lu}/u.test(x.roh) && x.w.length > 2 && !index().has(x.w) && !FUELL.has(x.w)).map(x => [x.w, x.roh])).values()].slice(0, 24);
+  const l = alle(), n = S.naechte.get(t.nacht), woerter = [...new Map(tokens(t).filter(x => /^\p{Lu}/u.test(x.roh) && x.w.length > 2 && !index().has(x.w) && !FUELL.has(x.w)).map(x => [x.w, x.roh])).values()].slice(0, 24);
   const fehlt = [!t.klarheit && 'Klarheit', !t.gefuehle.length && 'Gefühle', t.luzid === 'unklar' && 'Luzidität'].filter(Boolean);
   const nah = R.verwandte(t, l, merk);
   return h`${kopf('#/regal', h`<a class="textlink" style="padding-right:10px" href="#/schreiben/${t.id}">Bearbeiten</a>`)}
-    <p class="klein">${datumLang(datum(t))}, ${uhr(t.zeit)} Uhr</p><h1 tabindex="-1" style="margin-top:6px">${titel(t)}</h1>
+    <p class="klein">${datumLang(datum(t))}${t.importiert && uhr(t.zeit) === '06:00' ? '' : `, ${uhr(t.zeit)} Uhr`}</p><h1 tabindex="-1" style="margin-top:6px">${titel(t)}</h1>
     <div class="angaben">${t.luzid !== 'unklar' ? h`<a class="${t.luzid === 'luzid' ? 'blau' : ''}" ${t.luzid === 'luzid' ? roh(`href="${regalLink(['k:luzid'])}"`) : ''}>${LUZID[t.luzid]}</a>` : ''}${t.kontrolle ? h`<span>Kontrolle: ${KONTROLLE[t.kontrolle]}</span>` : ''}${t.klarheit ? h`<span>Erinnerung: ${KLARHEIT[t.klarheit]}</span>` : ''}${t.gefuehle.map(g => h`<a href="${regalLink(['g:' + g])}">${g}</a>`)}<a href="${regalLink(['p:' + phase(datum(t))])}">${roh(mondbild(phase(datum(t))))}${PHASEN[phase(datum(t))]}</a>${n?.versuche.map(v => h`<a href="#/nacht/${n.datum}">${v.technik} um ${v.zeit}</a>`)}</div>
     <p class="traumtext">${text}</p>
     ${t.notiz ? h`<h3>Notiz</h3><p class="klein" style="white-space:pre-wrap">${t.notiz}</p>` : ''}
@@ -218,8 +252,7 @@ function traumSeite([id]) {
     ${woerter.length ? h`<details class="mehr mt" ${fest.size ? '' : roh('open')}><summary>Wörter aus diesem Traum aufnehmen${i('runter')}</summary><div class="reihe" style="padding-bottom:14px">${woerter.map(w => h`<button class="chip" data-tu="motivneu" data-t="${t.id}" data-wort="${w}">${w}</button>`)}</div></details>` : ''}
     ${nah.length ? h`<h2>Von hier aus weiter</h2><div class="zeilen">${nah.map(x => h`<a class="zeile" href="#/traum/${x.t.id}"><span>${x.gemeinsam.map(kName).join(' + ')}<small>${datumKurz(datum(x.t))}. ${anfang(x.t.text, 80)}</small></span>${i('weiter')}</a>`)}</div>` : ''}
     ${t.deutung ? h`<h2>Deutung</h2><p class="klein" style="white-space:pre-wrap">${t.deutung}</p>` : ''}
-    <div class="reihe mt" style="margin-top:32px"><button class="knopf leise" data-tu="gpt" data-t="${t.id}">Für ChatGPT kopieren</button><button class="knopf leise" data-tu="deutung" data-t="${t.id}">${t.deutung ? 'Deutung ändern' : 'Deutung einfügen'}</button></div>
-    <div class="kopf mt" style="margin-top:28px">${l[k + 1] ? h`<a class="textlink" style="padding-left:10px" href="#/traum/${l[k + 1].id}">Früherer Traum</a>` : h`<span></span>`}${l[k - 1] ? h`<a class="textlink" style="padding-right:10px" href="#/traum/${l[k - 1].id}">Späterer Traum</a>` : ''}</div>`;
+    <div class="reihe mt" style="margin-top:32px"><button class="knopf" data-tu="lesen" data-t="${t.id}">Im Buch lesen</button><button class="knopf leise" data-tu="gpt" data-t="${t.id}">Für ChatGPT kopieren</button><button class="knopf leise" data-tu="deutung" data-t="${t.id}">${t.deutung ? 'Deutung ändern' : 'Deutung einfügen'}</button></div>`;
 }
 const FUELL = new Set('ich dann der die das ein eine mein meine mehr alles überall und aber wir mir mich als wie was wo wer wenn weil neben unter über beim nur'.split(' '));
 const prueffall = (t, f, mitDatum) => h`<div class="prueffall"><span class="klein">${S.motive.get(f.id).name}${mitDatum ? h`, <a href="#/traum/${t.id}" style="text-decoration:underline">${datumKurz(datum(t))}</a>` : ''}${f.unsicher ? h` · <span class="blau">unsicher, bitte genau lesen</span>` : ''}</span><q>${ausschnitt(t.text, f.von, f.bis)}</q><div class="zwei"><button class="knopf leise" data-tu="pruefe" data-t="${t.id}" data-m="${f.id}" data-ja="1">Bestätigen</button><button class="knopf leise" data-tu="pruefe" data-t="${t.id}" data-m="${f.id}">Verwerfen</button></div></div>`;
@@ -373,7 +406,6 @@ let sf = { q: '', z: 'alles', person: '', ort: '', technik: '', luzid: '', n: 30
 function suche() {
   const opt = (typ, name) => h`<label class="klein">${name}<select class="feld" data-filter="${typ}" style="margin-top:6px"><option value="">Alle</option>${(typ === 'technik' ? TECHNIKEN.map(x => [x, x]) : typ === 'luzid' ? Object.entries(LUZID) : typ === 'z' ? [] : motivListe(typ).map(m => [m.id, m.name])).map(([k, v]) => h`<option value="${k}" ${sf[typ] === k ? roh('selected') : ''}>${v}</option>`)}</select></label>`;
   const aktiv = ['person', 'ort', 'technik', 'luzid'].filter(k => sf[k]).length + (sf.z !== 'alles');
-  setTimeout(sucheTreffer);
   return h`<h1 tabindex="-1">Suche</h1><input class="feld mt" id="suchfeld" type="search" value="${sf.q}" placeholder="Wort oder „ganze Wendung“" aria-label="Träume durchsuchen" autocomplete="off" autocapitalize="off" enterkeyhint="search" style="min-height:52px">
     <details class="mehr" style="margin-top:12px" ${aktiv ? roh('open') : ''}><summary>Filter${i('runter')}</summary><div class="stapel" style="padding-bottom:18px">${auswahl('z', ZEITRAUM, sf.z)}<div class="zwei">${opt('person', 'Person')}${opt('ort', 'Ort')}${opt('technik', 'Technik in der Nacht')}${opt('luzid', 'Luzidität')}</div></div></details><div id="treffer" class="mt" aria-live="polite"></div>`;
 }
@@ -387,7 +419,7 @@ function sucheTreffer() {
   const w = R.wort(sf.q.trim()), m = w.length > 1 && motivListe().filter(x => [x.name, ...x.varianten].some(v => R.wort(v).startsWith(w))).slice(0, 4);
   ziel.innerHTML = teil(h`${m?.length ? h`<div class="reihe" style="margin-bottom:18px">${m.map(x => h`<a class="chip" href="${regalLink(['m:' + x.id])}">Brett ${x.name}<span class="n">${mitKindern(x.id).length}</span></a>`)}</div>` : ''}
     <p class="klein">${traeumeText(l.length)} gefunden</p>${mehr > 0 ? h`<button class="textlink" data-tu="weit">Auch Wörter, die so anfangen (${mehr})</button>` : ''}
-    <div>${l.slice(0, sf.n).map(x => eintrag(x.t, x.s[0] ? ausschnitt(x.t.text, x.s[0].von, x.s[0].bis) : ''))}</div>${l.length > sf.n ? h`<button class="knopf leise" data-tu="mehrtreffer">Weitere anzeigen (${l.length - sf.n})</button>` : ''}`);
+    <div data-kontext="${kontext(l.map(x => x.t), 'suche')}">${l.slice(0, sf.n).map(x => eintrag(x.t, x.s[0] ? ausschnitt(x.t.text, x.s[0].von, x.s[0].bis) : ''))}</div>${l.length > sf.n ? h`<button class="knopf leise" data-tu="mehrtreffer">Weitere anzeigen (${l.length - sf.n})</button>` : ''}`);
 }
 
 /* ---------- Abgleich zwischen Geräten ---------- */
@@ -432,8 +464,8 @@ async function gleicheAb() {
   } catch (x) { if (x.message === 'spaeter') a.wartet = true; else if (x.message !== 'zu') { fehler = x.art || 'unbekannt'; if (!x.art) console.error(x.name, x.message); } }
   a.laeuft = false; if (ab !== a || S !== s) return;
   const andersAlsVorher = a.fehler !== fehler; a.fehler = fehler;
-  const tippt = document.activeElement?.matches?.('input, textarea, select');
-  if ((neues || (andersAlsVorher && !location.hash.slice(2))) && !ed && !blatt.open && !tippt) zeige(scrollY); else abZeige();
+  const tippt = document.activeElement?.matches?.('input, textarea, select') || lese?.beschaeftigt;
+  if ((neues || (andersAlsVorher && !location.hash.slice(2))) && !ed && !blatt.open && !tippt) { const an = leisteAn, y = lese?.rolle; zeige(scrollY); if (lese) { lese.rolle = y || 0; zeigeLeiste(an); } } else abZeige();
   if (a.nochmal) plane(500);
 }
 async function abLaden(key, kaputt) {
@@ -546,7 +578,13 @@ const A = {
     if (ed && ['luzid', 'klarheit', 'kontrolle'].includes(name)) { ed.t = { ...ed.t, [name]: name === 'klarheit' ? +v || null : v }; if (name === 'klarheit') $('#klarheit-text').textContent = KLARHEIT[+v || 0] || '1 nur ein Gefühl, 5 wie echt'; geschrieben(); }
   },
   gefuehl: e => { const g = e.dataset.wert, da = ed.t.gefuehle.includes(g); ed.t = { ...ed.t, gefuehle: da ? ed.t.gefuehle.filter(x => x !== g) : [...ed.t.gefuehle, g] }; e.setAttribute('aria-pressed', !da); geschrieben(); },
-  fertig: async () => { const e = ed; await schliesseEntwurf(); if (!S) return; if (!S.traeume.has(e.t.id)) return geh('#/', true); geh('#/traum/' + e.t.id, true); },
+  fertig: async () => { const e = ed; await schliesseEntwurf(); if (!S) return; if (!S.traeume.has(e.t.id)) return geh('#/', true); if ([`#/traum/${e.t.id}`, `#/details/${e.t.id}`].includes(history.state?.von)) return history.back(); geh('#/details/' + e.t.id, true); },
+  lesen: e => { if (history.state?.von === '#/traum/' + e.dataset.t) return history.back(); auswahlIds = null; geh('#/traum/' + e.dataset.t); },
+  ausbuch: e => { if (!lese.beschaeftigt) geh(`#/${e.dataset.ziel}/${lese.id}`); },
+  blaettern: e => lese.dreh(+e.dataset.r),
+  papier: e => { const n = $('#buch').classList.toggle('nacht'); merke.setze('papier', n ? 'nacht' : 'tag'); e.textContent = n ? 'Tag' : 'Nacht'; },
+  leseschrift: () => { const b = $('#buch'), g = ((+merke.lies('leseschrift', 0) || 0) + 1) % 3; b.classList.remove('g0', 'g1', 'g2'); b.classList.add('g' + g); merke.setze('leseschrift', g); },
+  ton: e => { const an = merke.lies('ton') !== '1'; merke.setze('ton', an ? '1' : '0'); e.textContent = an ? 'Ton an' : 'Ton aus'; e.setAttribute('aria-pressed', an); },
   weiterer: async () => { const d = ed.datum; await schliesseEntwurf(); geh('#/neu?nacht=' + d, true); $('#text')?.focus(); },
   traumweg: e => frageNach('Diesen Traum löschen?', 'Text und Verknüpfungen verschwinden von diesem Gerät. Das lässt sich nicht rückgängig machen.', 'Löschen', 'traumwegja', { t: e.dataset.t }),
   traumwegja: async e => { clearTimeout(ed?.timer); ed = null; await sichere([], [e.dataset.t]); geh('#/regal', true); melde('Traum gelöscht'); },
@@ -671,7 +709,7 @@ async function sperre() {
   try {
     if (ed) await sichereEntwurf(ed, true);
     await kette;
-    clearTimeout(ed?.timer); clearTimeout(abTimer); ab = null; S = null; ed = null; datei = neu = im = null; sf = { q: '', z: 'alles', person: '', ort: '', technik: '', luzid: '', n: 30 }; rollstand.clear();
+    clearTimeout(ed?.timer); clearTimeout(abTimer); ab = null; lese?.zu(); lese = auswahlIds = null; kontexte.clear(); S = null; ed = null; datei = neu = im = null; sf = { q: '', z: 'alles', person: '', ort: '', technik: '', luzid: '', n: 30 }; rollstand.clear();
     if (blatt.open) blatt.close(); blatt.innerHTML = ''; app.innerHTML = ''; $('#meldung').textContent = '';
     await start();
   } catch { melde('Nicht gesperrt, weil der Text noch nicht gespeichert ist.'); } finally { sperrt = false; }
@@ -702,7 +740,7 @@ document.addEventListener('click', async ev => {
   const a = ev.target.closest('a[href^="#/"]'), b = ev.target.closest('[data-tu]');
   if (ev.target === blatt) return blatt.close();
   if (b) { ev.preventDefault(); try { await A[b.dataset.tu]?.(b); } catch (x) { fehlerZeigen(x); } }
-  else if (a && !ev.metaKey && !ev.ctrlKey) { ev.preventDefault(); const y = scrollY, ersetze = 'ersetze' in a.dataset; geh(a.getAttribute('href'), ersetze); if (ersetze) scrollTo(0, y); }
+  else if (a && !ev.metaKey && !ev.ctrlKey) { ev.preventDefault(); const y = scrollY, ersetze = 'ersetze' in a.dataset; if (a.hash.startsWith('#/traum/')) auswahlIds = kontexte.get(a.closest('[data-kontext]')?.dataset.kontext)?.map(t => t.id) || null; geh(a.getAttribute('href'), ersetze); if (ersetze) scrollTo(0, y); }
 });
 document.addEventListener('submit', async ev => {
   ev.preventDefault(); const f = ev.target, k = f.querySelector('button:not([type=button])'); if (k?.disabled) return;
@@ -723,6 +761,12 @@ document.addEventListener('change', async ev => {
   if (e.id === 'datei' && e.files[0]) try { datei = D.liesSicherung(await e.files[0].text()); $('#fehler').textContent = ''; } catch (x) { datei = null; $('#fehler').textContent = x.message; }
 });
 addEventListener('hashchange', () => zeige());
+document.addEventListener('keydown', ev => {
+  if (!lese || blatt.open || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+  if (ev.key === 'ArrowRight') lese.dreh(1); else if (ev.key === 'ArrowLeft') lese.dreh(-1);
+  else if (ev.key === 'Escape') zeigeLeiste(false); else if (ev.key === 'Tab' && !leisteAn) zeigeLeiste(true);
+  else if (ev.code === 'Space' && !ev.target.closest('button')) { ev.preventDefault(); zeigeLeiste(!leisteAn); }
+});
 let wegSeit = 0;
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { wegSeit = Date.now(); document.documentElement.classList.add('verdeckt'); if (ed) sichereEntwurf().then(() => gleicheAb()).catch(() => {}); else gleicheAb(); if (S && !S.demo && merke.lies('sperre', '5') === '0') sperre(); return; }
