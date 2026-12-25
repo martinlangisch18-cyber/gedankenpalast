@@ -454,7 +454,7 @@ const abArt = x => { throw x instanceof G.AbgleichFehler ? new Hinweis(x.art ===
 function abgleichSeite() {
   if (S.demo) return mehr();
   const formular = h`<form id="abform" class="stapel mt">${abFelder()}<p class="fehlertext" id="fehler" role="alert"></p><button class="knopf">${ab ? 'Schlüssel ersetzen' : 'Verbinden'}</button></form>`;
-  const schluesselLink = h`<a class="textlink" href="https://github.com/settings/personal-access-tokens/new?name=Gedankenpalast&amp;expires_in=366&amp;contents=write" target="_blank" rel="noopener noreferrer">Schlüssel bei GitHub erzeugen</a>`;
+  const schluesselLink = h`<a class="textlink" href="https://github.com/settings/personal-access-tokens/new?name=Gedankenpalast&amp;expires_in=365&amp;contents=write" target="_blank" rel="noopener noreferrer">Schlüssel bei GitHub erzeugen</a>`;
   if (ab) return h`${kopf('#/mehr')}<h1 tabindex="-1">Abgleich</h1><p class="klein ${ab.fehler && !AB_STILL.includes(ab.fehler) ? 'fehlertext' : ''}" id="ab-status" role="status" style="margin-top:6px">${abStatus()}</p><p class="klein mt">Speicher: ${ab.z.repo}</p>
     <div class="reihe mt"><button class="knopf" data-tu="abjetzt">Jetzt abgleichen</button></div>
     <h2>Weiteres Gerät</h2><p class="klein">Öffne dort den Gedankenpalast und wähle auf der Startseite „Mit anderem Gerät verbinden“. Du brauchst dein Passwort, den Namen des Speichers und den Zugangsschlüssel.</p>
