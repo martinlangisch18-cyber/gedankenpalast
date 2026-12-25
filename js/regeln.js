@@ -114,7 +114,7 @@ export function luzidVergleich(traeume, hat) {
   return r;
 }
 
-/* Regal: Jeder Traum trägt Merkmale wie "m:<Motiv>", "g:<Gefühl>", "k:luzid". Ein Pfad ist eine Liste von Merkmalen,
+/* Regal: Jeder Traum trägt Merkmale wie "m:<Motiv>", "g:<Gefühl>", "k:luzid", "p:<Mondphase>". Ein Pfad ist eine Liste von Merkmalen,
    die Bretter sind die Merkmale, die innerhalb des Pfads noch vorkommen. */
 export function merkmale(t, motive) {
   const aus = new Set([...mitOber(bestaetigt(t), motive)].map(id => 'm:' + id));
@@ -130,7 +130,7 @@ export function bretter(traeume, pfad, merk, motive) {
   const map = new Map(), rest = [];
   for (const t of drin) {
     let n = 0;
-    for (const k of merk(t)) if (!sperre.has(k)) { n++; if (!map.has(k)) map.set(k, []); map.get(k).push(t); }
+    for (const k of merk(t)) if (!sperre.has(k)) { if (k[0] !== 'p') n++; if (!map.has(k)) map.set(k, []); map.get(k).push(t); }
     if (!n) rest.push(t);
   }
   return { drin, bretter: [...map].map(([k, l]) => ({ k, traeume: l })).sort((a, b) => b.traeume.length - a.traeume.length || (a.k < b.k ? -1 : 1)), rest };
@@ -143,7 +143,7 @@ export function verwandte(t, traeume, merk, n = 4) {
   for (const x of traeume) for (const k of merk(x)) if (ich.has(k)) haeufig.set(k, (haeufig.get(k) || 0) + 1);
   const gewicht = k => (k[0] === 'm' ? 1 : .35) * Math.log(1 + traeume.length / haeufig.get(k));
   return traeume.filter(x => x.id !== t.id).map(x => {
-    const gemeinsam = [...merk(x)].filter(k => ich.has(k));
+    const gemeinsam = [...merk(x)].filter(k => ich.has(k) && k[0] !== 'p');
     return { t: x, gemeinsam, p: gemeinsam.reduce((s, k) => s + gewicht(k), 0) };
   }).filter(x => x.gemeinsam.some(k => k[0] === 'm')).sort((a, b) => b.p - a.p || (a.t.zeit < b.t.zeit ? 1 : -1)).slice(0, n);
 }

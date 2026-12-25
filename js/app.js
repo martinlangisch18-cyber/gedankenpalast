@@ -4,6 +4,7 @@ import * as D from './speicher.js';
 import { TUEREN, tuer, szene, ico } from './bilder.js';
 import { demo } from './demo.js';
 import * as I from './import.js';
+import { PHASEN, phase, mondbild } from './mond.js';
 
 /* ---------- Kleine Helfer ---------- */
 class Roh { constructor(s) { this.s = s; } toString() { return this.s; } }
@@ -28,7 +29,7 @@ const TYPEN = { ort: ['Ort', 'Orte'], person: ['Person', 'Personen'], handlung: 
 const LUZID = { unklar: 'Unklar', nicht: 'Nicht luzid', verdacht: 'Traumverdacht', luzid: 'Luzid' };
 const KONTROLLE = { keine: 'Keine', etwas: 'Etwas', viel: 'Viel' };
 const KLARHEIT = ['', 'Nur ein Gefühl', 'Bruchstücke', 'Teilweise', 'Klar', 'Wie echt'];
-const GEFUEHLE = ['Freude', 'Staunen', 'Ruhe', 'Sehnsucht', 'Angst', 'Trauer', 'Wut', 'Scham'];
+const GEFUEHLE = ['Freude', 'Staunen', 'Ruhe', 'Stärke', 'Macht', 'Sehnsucht', 'Angst', 'Trauer', 'Wut', 'Neid', 'Scham', 'Kraftlosigkeit'];
 const TECHNIKEN = ['WILD', 'MILD', 'WBTB'];
 const LEDER = ['#5a2a26', '#25375c', '#2f4a3c', '#6b4a2b', '#4a3158', '#1f4b55', '#6a5a3a', '#4b2f3a'];
 
@@ -44,7 +45,7 @@ function frisch() { S.liste = S.index = S.offen = null; S.merk = new WeakMap(); 
 const tokens = t => { let x = S.tok.get(t); if (!x) S.tok.set(t, x = R.zerlege(t.text)); return x; };
 const index = () => S.index ??= R.baueIndex([...S.motive.values()]);
 const funde = t => R.finde(tokens(t), index());
-const merk = t => { let x = S.merk.get(t); if (!x) S.merk.set(t, x = R.merkmale(t, S.motive)); return x; };
+const merk = t => { let x = S.merk.get(t); if (!x) S.merk.set(t, x = R.merkmale(t, S.motive).add('p:' + phase(datum(t)))); return x; };
 const datum = t => S.naechte.get(t.nacht)?.datum || t.zeit.slice(0, 10);
 const alle = () => S.liste ??= [...S.traeume.values()].sort((a, b) => datum(b).localeCompare(datum(a)) || b.zeit.localeCompare(a.zeit));
 const offene = () => S.offen ??= alle().flatMap(t => R.vorschlaege(t, funde(t), S.motive).map(f => ({ t, f })));
@@ -68,8 +69,8 @@ function sichere(objekte, loeschen = []) {
 }
 
 /* ---------- Texte zu Träumen ---------- */
-const kName = k => k[0] === 'm' ? S.motive.get(k.slice(2))?.name ?? '' : k[0] === 'g' ? k.slice(2) : { 'k:luzid': 'Klarträume', 'k:verdacht': 'Traumverdacht' }[k];
-const kGibt = k => k[0] === 'm' ? S.motive.has(k.slice(2)) : k[0] === 'g' || k === 'k:luzid' || k === 'k:verdacht';
+const kName = k => k[0] === 'm' ? S.motive.get(k.slice(2))?.name ?? '' : k[0] === 'g' ? k.slice(2) : k[0] === 'p' ? PHASEN[k[2]] : { 'k:luzid': 'Klarträume', 'k:verdacht': 'Traumverdacht' }[k];
+const kGibt = k => k[0] === 'm' ? S.motive.has(k.slice(2)) : k[0] === 'g' || /^p:[0-7]$/.test(k) || k === 'k:luzid' || k === 'k:verdacht';
 function titel(t, ohne = []) {
   if (t.titel) return t.titel;
   const raus = new Set(ohne), rang = { ort: 0, handlung: 1, person: 2, symbol: 3 };
@@ -133,7 +134,7 @@ function palast() {
     ${S.traeume.size ? h`<h2>Weitere Räume</h2><div class="zeilen">${['person', 'handlung', 'symbol'].map(t => h`<a class="zeile" href="#/regal?f=${t}"><span>${TYPEN[t][1]}</span><span class="n klein">${motivListe(t).length}</span>${i('weiter')}</a>`)}
       <a class="zeile" href="${regalLink(['k:luzid'])}"><span>Klarträume</span><span class="n klein">${alle().filter(t => t.luzid === 'luzid').length}</span>${i('weiter')}</a></div>` : ''}
     ${istAbend ? '' : zeichen}
-    <h2>Diese Nacht</h2><a class="zeile zeilen" href="#/nacht/${R.nachtDatum()}"><span>Technik oder Nacht ohne Erinnerung<small>WILD, MILD und WBTB zählen auch ohne Traum</small></span>${i('weiter')}</a>`;
+    <h2>Diese Nacht</h2><a class="zeile zeilen" href="#/nacht/${R.nachtDatum()}"><span>Technik oder Nacht ohne Erinnerung<small>WILD, MILD und WBTB zählen auch ohne Traum</small><small>${roh(mondbild(phase(R.nachtDatum())))}${PHASEN[phase(R.nachtDatum())]}</small></span>${i('weiter')}</a>`;
 }
 const mitKindern = (id, l = alle()) => l.filter(t => merk(t).has('m:' + id));
 
@@ -161,13 +162,13 @@ function regal(_, q) {
     if (jahre.length > 1) filter = h`<div class="rollen">${[['', 'Alle Jahre'], ...jahre.map(j => [j, j])].map(([k, v]) => h`<a class="chip" href="${mit({ f: k, n: '' })}" data-ersetze aria-current="${jahr === k}" ${jahr === k ? roh('style="border-color:var(--y-champagner);color:var(--y-champagner)"') : ''}>${v}</a>`)}</div>`;
     teile = [...map].map(([k, l]) => brett(alsTag(k + '-01').toLocaleDateString('de-DE', { month: 'long', year: 'numeric' }), l, mit({ z: k, o: 'liste', f: '', n: '' }), pfad));
   } else if (o === 'z') {
-    const art = k => k[0] === 'm' ? S.motive.get(k.slice(2)).typ : k[0] === 'g' ? 'gefuehl' : 'klar';
-    const wahl = [['', 'Alles'], ['paar', 'Verbindungen'], ...Object.entries(TYPEN).map(([k, v]) => [k, v[1]]), ['gefuehl', 'Gefühle'], ['klar', 'Klarheit']].filter(([k]) => !k || k === f || (k === 'paar' ? r.bretter.length > 1 : r.bretter.some(b => art(b.k) === k)));
+    const art = k => k[0] === 'm' ? S.motive.get(k.slice(2)).typ : k[0] === 'g' ? 'gefuehl' : k[0] === 'p' ? 'mond' : 'klar';
+    const wahl = [['', 'Alles'], ['paar', 'Verbindungen'], ...Object.entries(TYPEN).map(([k, v]) => [k, v[1]]), ['gefuehl', 'Gefühle'], ['klar', 'Klarheit'], ['mond', 'Mond']].filter(([k]) => !k || k === f || (k === 'paar' ? r.bretter.length > 1 : r.bretter.some(b => art(b.k) === k)));
     if (wahl.length > 2) filter = h`<div class="rollen">${wahl.map(([k, v]) => h`<a class="chip" href="${mit({ f: k, n: '' })}" data-ersetze ${f === k ? roh('aria-current="true" style="border-color:var(--y-champagner);color:var(--y-champagner)"') : ''}>${v}</a>`)}</div>`;
     if (f === 'paar') {
       const da = new Set(pfad.map(k => k.slice(2)));
       teile = [...R.zaehle(drin, S.motive).paare].filter(([k, n]) => n > 1 && !k.split('|').some(x => da.has(x))).sort((a, b) => b[1] - a[1]).map(([k]) => { const p = k.split('|').map(x => 'm:' + x); return () => brett(p.map(kName).join(' + '), drin.filter(t => p.every(x => R.bestaetigt(t).includes(x.slice(2)))), regalLink([...pfad, ...p]), [...pfad, ...p]); });
-    } else teile = r.bretter.filter(b => f ? art(b.k) === f : b.k[0] === 'm').map(b => () => brett(kName(b.k), b.traeume, regalLink([...pfad, b.k]), [...pfad, b.k]));
+    } else teile = r.bretter.filter(b => f ? art(b.k) === f : b.k[0] === 'm').sort((a, b) => f === 'mond' ? a.k.localeCompare(b.k) : 0).map(b => () => brett(kName(b.k), b.traeume, regalLink([...pfad, b.k]), [...pfad, b.k]));
     if (!f && r.rest.length) teile.push(() => brett(pfad.length ? 'Ohne weitere Verbindung' : 'Noch ohne Schild', r.rest, null, pfad, 60));
   } else teile = drin.map(t => () => eintrag(t, m ? stelleVon(t, R.kinder(m.id, S.motive)) : '', pfad));
   const schritt = o === 'liste' ? bis * 3 : bis; mehrDa = teile.length - schritt;
@@ -205,7 +206,7 @@ function traumSeite([id]) {
   const nah = R.verwandte(t, l, merk);
   return h`${kopf('#/regal', h`<a class="textlink" style="padding-right:10px" href="#/schreiben/${t.id}">Bearbeiten</a>`)}
     <p class="klein">${datumLang(datum(t))}, ${uhr(t.zeit)} Uhr</p><h1 tabindex="-1" style="margin-top:6px">${titel(t)}</h1>
-    <div class="angaben">${t.luzid !== 'unklar' ? h`<a class="${t.luzid === 'luzid' ? 'blau' : ''}" ${t.luzid === 'luzid' ? roh(`href="${regalLink(['k:luzid'])}"`) : ''}>${LUZID[t.luzid]}</a>` : ''}${t.kontrolle ? h`<span>Kontrolle: ${KONTROLLE[t.kontrolle]}</span>` : ''}${t.klarheit ? h`<span>Erinnerung: ${KLARHEIT[t.klarheit]}</span>` : ''}${t.gefuehle.map(g => h`<a href="${regalLink(['g:' + g])}">${g}</a>`)}${n?.versuche.map(v => h`<a href="#/nacht/${n.datum}">${v.technik} um ${v.zeit}</a>`)}</div>
+    <div class="angaben">${t.luzid !== 'unklar' ? h`<a class="${t.luzid === 'luzid' ? 'blau' : ''}" ${t.luzid === 'luzid' ? roh(`href="${regalLink(['k:luzid'])}"`) : ''}>${LUZID[t.luzid]}</a>` : ''}${t.kontrolle ? h`<span>Kontrolle: ${KONTROLLE[t.kontrolle]}</span>` : ''}${t.klarheit ? h`<span>Erinnerung: ${KLARHEIT[t.klarheit]}</span>` : ''}${t.gefuehle.map(g => h`<a href="${regalLink(['g:' + g])}">${g}</a>`)}<a href="${regalLink(['p:' + phase(datum(t))])}">${roh(mondbild(phase(datum(t))))}${PHASEN[phase(datum(t))]}</a>${n?.versuche.map(v => h`<a href="#/nacht/${n.datum}">${v.technik} um ${v.zeit}</a>`)}</div>
     <p class="traumtext">${text}</p>
     ${t.notiz ? h`<h3>Notiz</h3><p class="klein" style="white-space:pre-wrap">${t.notiz}</p>` : ''}
     ${fehlt.length ? h`<p class="mt"><a class="textlink" href="#/schreiben/${t.id}?mehr=1">${fehlt.join(', ')} nachtragen</a></p>` : ''}
@@ -348,7 +349,12 @@ function muster(_, q) {
     <div class="segment mt" role="group" aria-label="Zeitraum">${Object.entries(ZEITRAUM).map(([k, v]) => h`<button data-tu="weg" data-ziel="${mit({ z: k })}" aria-pressed="${z === k}">${v}</button>`)}</div>
     <div class="reihe" style="margin-top:12px"><button class="chip" data-tu="weg" data-ziel="${mit({ a: art === 'sterne' ? 'liste' : '' })}">${art === 'sterne' ? 'Als Liste' : 'Als Sterne'}</button>${[...S.motive.values()].some(m => m.ober) ? h`<button class="chip" data-tu="weg" data-ziel="${mit({ b: ober ? '' : '1', s: '' })}" aria-pressed="${ober}">Oberbegriffe bündeln</button>` : ''}</div>
     ${wahl && art === 'liste' ? sternDetail(wahl, l, einzeln, paare, zeitText, ober) : ''}${bild}${wahl && art !== 'liste' ? sternDetail(wahl, l, einzeln, paare, zeitText, ober) : ''}
-    ${kand.length ? h`<h2>Kehrt wieder, hat aber noch kein Schild</h2><div class="reihe">${kand.map(k => h`<button class="chip" data-tu="motivneu" data-wort="${k.roh}">${k.roh}<span class="n">${k.n}</span></button>`)}</div>` : ''}`;
+    ${kand.length ? h`<h2>Kehrt wieder, hat aber noch kein Schild</h2><div class="reihe">${kand.map(k => h`<button class="chip" data-tu="motivneu" data-wort="${k.roh}">${k.roh}<span class="n">${k.n}</span></button>`)}</div>` : ''}${l.length ? mondTeil(l) : ''}`;
+}
+function mondTeil(l) {
+  const je = PHASEN.map((name, p) => { const d = l.filter(t => phase(datum(t)) === p), v = R.luzidVergleich(d, () => true).mit; return { name, p, n: d.length, v }; }), alleL = je.reduce((a, x) => a + x.v.luzid, 0);
+  return h`<h2>Mondphasen</h2><p class="klein">Berechnet aus dem Datum der Nacht. Neu-, Halb- und Vollmond zählen nur am genauen Tag, deshalb stehen dort weniger Träume.</p><div class="zeilen mt">${je.map(x => { const innen = h`<span>${roh(mondbild(x.p))}${x.name}<small>${x.v.bekannt ? `${x.v.luzid} von ${x.v.bekannt} luzid` : 'Keine Angabe zur Luzidität'}</small></span><b>${traeumeText(x.n)}</b>`; return x.n ? h`<a class="zeile" href="${regalLink(['p:' + x.p])}">${innen}</a>` : ''; })}</div>
+    ${alleL < 40 ? h`<p class="klein" style="margin-top:10px">${zahl(alleL, 'luzider Traum ist', 'luzide Träume sind')} noch zu wenig, um einen Zusammenhang mit dem Mond zu erkennen.</p>` : ''}`;
 }
 function sternDetail(id, l, einzeln, paare, zeitText, ober) {
   const m = S.motive.get(id), hat = ober ? t => merk(t).has('m:' + id) : t => R.bestaetigt(t).includes(id), hier = l.filter(hat), samt = ober ? 0 : mitKindern(id, l).length, v = R.luzidVergleich(l, hat), nb = [...paare].filter(([k]) => k.split('|').includes(id)).map(([k, n]) => [k.split('|').find(x => x !== id), n]).sort((a, b) => b[1] - a[1]).slice(0, 6);
