@@ -72,12 +72,13 @@ export function buch(ort, opts) {
       if (Math.hypot(dx, dy) < 10) return;
       // Langes Drücken markiert Text, senkrecht wird gescrollt, die Maus markiert auf dem Text.
       if (zug.nurText || zug.auswahl || performance.now() - zug.um > 450 && String(getSelection()) || Math.abs(dx) < 1.3 * Math.abs(dy) || !bereit(Math.sign(dx))) { zug = null; return; }
-      zug.zieht = true; try { ort.setPointerCapture(e.pointerId); } catch {} getSelection()?.removeAllRanges(); ort.classList.add('zieht'); opts.leiste(false);
+      zug.zieht = true; if (e.pointerType === 'mouse') try { ort.setPointerCapture(e.pointerId); } catch {} getSelection()?.removeAllRanges(); ort.classList.add('zieht'); opts.leiste(false);
     }
     zeichne(Math.min(1, Math.max(0, richtung * dx / ort.clientWidth)));
   });
   const ende = e => {
-    if (zug?.id !== e.pointerId) return; const z = zug, dauer = performance.now() - z.um; zug = null; ort.classList.remove('zieht');
+    // Finger hängen von selbst an der berührten Stelle. Gibt ein Kindelement sie ab, ist das kein Abbruch.
+    if (zug?.id !== e.pointerId || (e.type === 'lostpointercapture' && e.target !== ort)) return; const z = zug, dauer = performance.now() - z.um; zug = null; ort.classList.remove('zieht');
     if (z.zieht) beende(e.type === 'pointerup' && (p > .32 || (p > .13 && dauer < 230)));
     else if (e.type === 'pointerup' && dauer < 450 && !z.auswahl && !String(getSelection())) opts.leiste();
   };
