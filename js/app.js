@@ -56,6 +56,8 @@ const durch = t => S.motive.get(R.privatDurch(t, S.motive)); // verborgener Raum
 const bleibtDrin = t => S.raum && !R.istVerborgen(t, S.motive) ? { ...t, privat: true } : t; // Lösen eines Motivs holt keinen Traum heraus
 const traum = id => { const t = S.traeume.get(id); return t && hier(t) ? t : undefined; };
 const still = () => S.still ??= S.raum ? new Set() : R.verborgen(S.traeume.values(), S.motive);
+const meistDrin = () => S.raum ? new Set() : R.meistDrin(S.traeume.values(), S.motive); // zählt draußen in den Mustern nicht mit
+const nurDrin = () => S.raum ? new Set() : new Set([...R.typischDrin([...S.traeume.values()].filter(t => !hier(t)).map(tokens), alle().map(tokens)), ...R.baueIndex([...still()].map(id => S.motive.get(id))).keys()]);
 const motiv = id => still().has(id) ? undefined : S.motive.get(id);
 const alle = () => S.liste ??= [...S.traeume.values()].filter(hier).sort((a, b) => datum(b).localeCompare(datum(a)) || b.zeit.localeCompare(a.zeit));
 const offene = () => S.offen ??= alle().flatMap(t => R.vorschlaege(t, funde(t), S.motive).map(f => ({ t, f })));
@@ -133,7 +135,7 @@ const auswahl = (name, werte, ist, klasse = '') => h`<div class="segment ${klass
 
 /* ---------- Palast ---------- */
 function palast() {
-  const orte = motivListe('ort'), z = R.zaehle(alle(), S.motive), n = id => mitKindern(id).length, offen = offene().length;
+  const orte = motivListe('ort'), z = R.zaehle(alle(), S.motive, false, meistDrin()), n = id => mitKindern(id).length, offen = offene().length;
   const abend = motivListe().filter(m => m.favorit && m.zeichen), std = new Date().getHours(), istAbend = std >= 18 || std < 4;
   const paare = [...z.paare].filter(p => p[1] > 1).sort((a, b) => b[1] - a[1]).slice(0, 2);
   const zeichen = abend.length ? h`<h2>Für heute Abend</h2><div class="stapel">${abend.map(m => h`<a href="${regalLink(['m:' + m.id])}"><p class="zeichen">${m.zeichen}</p><p class="klein">${m.name}</p></a>`)}</div>` : '';
@@ -405,12 +407,12 @@ const ZEITRAUM = { 30: '30 Tage', 365: '1 Jahr', alles: 'Alles' };
 function imZeitraum(z) { if (z === 'alles') return alle(); const ab = R.tag(new Date(Date.now() - z * 864e5)); return alle().filter(t => datum(t) >= ab); }
 const PLATZ = [[180, 168], [78, 92], [288, 88], [66, 238], [296, 246], [182, 40], [176, 300], [300, 338]];
 function muster(_, q) {
-  const z = ZEITRAUM[q.get('z')] ? q.get('z') : 'alles', art = q.get('a') || 'sterne', ober = q.get('b') === '1', l = imZeitraum(z), { einzeln, paare } = R.zaehle(l, S.motive, ober);
+  const z = ZEITRAUM[q.get('z')] ? q.get('z') : 'alles', art = q.get('a') || 'sterne', ober = q.get('b') === '1', l = imZeitraum(z), { einzeln, paare } = R.zaehle(l, S.motive, ober, meistDrin());
   const rang = [...einzeln].sort((a, b) => b[1] - a[1] || S.motive.get(a[0]).name.localeCompare(S.motive.get(b[0]).name, 'de')), wahl = einzeln.has(q.get('s')) ? q.get('s') : null, stern = rang.slice(0, 8);
   if (wahl && !stern.some(([x]) => x === wahl)) stern[7] = [wahl, einzeln.get(wahl)];
   const mit = x => { const n = new URLSearchParams(q); for (const [k, v] of Object.entries(x)) v ? n.set(k, v) : n.delete(k); return '#/muster?' + n; };
   const n = (a, b) => paare.get(R.paar(a, b)) || 0, max = stern[0]?.[1] || 1, pmax = Math.max(1, ...stern.flatMap(([a], x) => stern.slice(x + 1).map(([b]) => n(a, b))));
-  const kand = R.kandidaten(l.map(t => ({ tokens: tokens(t) })), index(), l.length < 12 ? 2 : 3).slice(0, 8);
+  const kand = R.kandidaten(l.map(t => ({ tokens: tokens(t) })), index(), l.length < 12 ? 2 : 3, nurDrin()).slice(0, 8);
   const zeitText = z === 'alles' ? 'gesamter Zeitraum' : 'letzte ' + ZEITRAUM[z].replace('1 Jahr', '12 Monate');
   let bild = '';
   if (!stern.length) bild = h`<p class="mt klein">Hier erscheinen deine ersten bestätigten Motive als Sterne. Je mehr Träume ein Motiv teilen, desto größer wird sein Stern.</p>`;
@@ -796,7 +798,7 @@ document.addEventListener('click', async ev => {
   const a = ev.target.closest('a[href^="#/"]'), b = ev.target.closest('[data-tu]');
   if (ev.target === blatt) return blatt.close();
   if (b) { ev.preventDefault(); try { await A[b.dataset.tu]?.(b); } catch (x) { fehlerZeigen(x); } }
-  else if (a && !ev.metaKey && !ev.ctrlKey) { ev.preventDefault(); const y = scrollY, ersetze = 'ersetze' in a.dataset; if (a.hash.startsWith('#/traum/')) auswahlIds = kontexte.get(a.closest('[data-kontext]')?.dataset.kontext)?.map(t => t.id) || null; geh(a.getAttribute('href'), ersetze); if (ersetze) scrollTo(0, y); }
+  else if (a && !ev.metaKey && !ev.ctrlKey) { ev.preventDefault(); const y = scrollY, ersetze = 'ersetze' in a.dataset; if (a.getAttribute('href').startsWith('#/traum/')) auswahlIds = kontexte.get(a.closest('[data-kontext]')?.dataset.kontext)?.map(t => t.id) || null; geh(a.getAttribute('href'), ersetze); if (ersetze) scrollTo(0, y); }
 });
 document.addEventListener('submit', async ev => {
   ev.preventDefault(); const f = ev.target, k = f.querySelector('button:not([type=button])'); if (k?.disabled) return;

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { zerschneide, baueUm, lies, kurz, fingerabdruck } from '../js/import.js';
-import { verborgen, istVerborgen } from '../js/regeln.js';
+import { verborgen, istVerborgen, meistDrin, typischDrin, kandidaten, zaehle, zerlege, baueIndex } from '../js/regeln.js';
 
 const text = 'Ich gehe durch den Wald. Dann passiert etwas Privates. Am Ende sehe ich den See.', a = text.indexOf('Dann'), b = text.indexOf('Am Ende');
 const stellen = [[[0, a], [b, text.length]], [[a, b]]];
@@ -42,4 +42,12 @@ test('Privater Raum verbirgt alle seine Träume, auch über Unterbegriffe', () =
 test('Raumschloss: nur das richtige Passwort passt', async () => {
   const { neuesSchloss, schlossPasst } = await import('../js/krypto.js'), s = await neuesSchloss('1234');
   assert.equal(await schlossPasst(s, '1234'), true); assert.equal(await schlossPasst(s, '1235'), false);
+});
+
+test('Muster: was überwiegend verborgen ist, zählt draußen nicht mit', () => {
+  const m = new Map([['h', { id: 'h', typ: 'handlung' }], ['p', { id: 'p', typ: 'person' }], ['s', { id: 's', typ: 'symbol' }]]), t = (privat, ...x) => ({ privat, links: x.map(motiv => ({ motiv, status: 'bestaetigt' })) });
+  const l = [t(true, 'h', 'p'), t(true, 'h', 'p'), t(true, 's'), t(false, 'h', 'p', 's'), t(false, 's')], aus = meistDrin(l, m);
+  assert.deepEqual([...aus], ['h']); assert.deepEqual([...zaehle(l.filter(x => !x.privat), m, false, aus).einzeln.keys()].sort(), ['p', 's']);
+  const offen = Array.from({ length: 10 }, (_, k) => zerlege(k < 3 ? 'Da war ein Kolibri und eine Laterne.' : 'Da war eine Laterne.')), drin = ['Hier ein Kolibri.', 'Der Kolibri bei der Laterne.', 'Nur Regen.'].map(zerlege);
+  const k = kandidaten(offen.map(tokens => ({ tokens })), baueIndex([]), 3, typischDrin(drin, offen)).map(x => x.roh); assert.deepEqual(k, ['Laterne']);
 });

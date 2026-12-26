@@ -101,10 +101,10 @@ export function verborgen(traeume, motive) {
   return drin;
 }
 // Je Traum zählt ein Motiv einmal, je Paar ein gemeinsamer Traum einmal.
-export function zaehle(traeume, motive, ober = false) {
+export function zaehle(traeume, motive, ober = false, aus = new Set()) {
   const einzeln = new Map(), paare = new Map();
   for (const t of traeume) {
-    const ids = [...new Set(bestaetigt(t).filter(id => motive.has(id)).map(id => ober ? wurzel(id, motive) : id))];
+    const ids = [...new Set(bestaetigt(t).filter(id => motive.has(id) && !aus.has(id)).map(id => ober ? wurzel(id, motive) : id))];
     ids.forEach((a, i) => {
       einzeln.set(a, (einzeln.get(a) || 0) + 1);
       for (const b of ids.slice(i + 1)) {
@@ -163,11 +163,22 @@ const STOPP = new Set(('ich du er sie es wir ihr der die das den dem des ein ein
   'sein seine ihre nicht kein keine im in am an auf aus bei mit nach von zu zum zur über unter vor hinter war bin ist hatte habe hat traum träume traums mal zeit moment gefühl nacht ' +
   'art teil weile anfang ende seite stelle ding dinge sache sachen leute alles nichts etwas jemand irgendwann plötzlich danach später heute gestern morgen').split(' '));
 // Wiederkehrende Hauptwörter, die noch kein Motiv sind. Satzanfänge zählen nicht, weil dort jedes Wort groß ist.
-export function kandidaten(liste, index, mind = 3) {
+// Was vor allem im verborgenen Raum vorkommt, soll draußen auch in den Mustern nicht auftauchen: Handlungen und Symbole, deren Träume überwiegend drin liegen.
+export function meistDrin(traeume, motive) {
+  const z = new Map();
+  for (const t of traeume) { const v = istVerborgen(t, motive); for (const id of new Set(bestaetigt(t))) if (['handlung', 'symbol'].includes(motive.get(id)?.typ)) { const e = z.get(id) || [0, 0]; e[+v]++; z.set(id, e); } }
+  return new Set([...z].filter(([, [offen, drin]]) => drin > 1 && drin >= offen).map(([id]) => id));
+}
+// Dasselbe für Wörter ohne Schild: mindestens zweimal drin und dort anteilig häufiger als draußen.
+export function typischDrin(drin, offen) {
+  const zahl = l => { const z = new Map(); for (const tokens of l) for (const w of new Set(tokens.map(t => t.w))) z.set(w, (z.get(w) || 0) + 1); return z; }, a = zahl(drin), b = zahl(offen);
+  return new Set([...a].filter(([w, n]) => n > 1 && n / drin.length > (b.get(w) || 0) / Math.max(1, offen.length)).map(([w]) => w));
+}
+export function kandidaten(liste, index, mind = 3, aus = new Set()) {
   const z = new Map();
   for (const { tokens } of liste) {
     const da = new Map();
-    for (const t of tokens) if (!t.satz && t.w.length > 2 && /^\p{Lu}/u.test(t.roh) && !STOPP.has(t.w) && !index.has(t.w)) da.set(t.w, t.roh);
+    for (const t of tokens) if (!t.satz && t.w.length > 2 && /^\p{Lu}/u.test(t.roh) && !STOPP.has(t.w) && !index.has(t.w) && !aus.has(t.w)) da.set(t.w, t.roh);
     for (const [w, roh] of da) { const e = z.get(w) || { roh, n: 0 }; e.n++; z.set(w, e); }
   }
   return [...z.values()].filter(e => e.n >= mind).sort((a, b) => b.n - a.n || a.roh.localeCompare(b.roh, 'de'));
