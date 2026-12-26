@@ -39,6 +39,9 @@ export async function oeffne(kopf, geheim, art = 'passwort') {
 export const neuesPasswort = async (kopf, roh, passwort) => ({ ...kopf, passwort: await verpacke(roh, passwort) });
 export async function neuerWiederherstellungscode(kopf, roh) { const code = neuerCode(); return { code, kopf: { ...kopf, code: await verpacke(roh, putze(code)) } }; }
 
+// Schloss für den verborgenen Raum: prüft nur das Passwort, die Träume verschlüsselt weiter der Datenschlüssel.
+export const neuesSchloss = geheim => verpacke(zufall(16), geheim);
+export const schlossPasst = (schloss, geheim) => packeAus(schloss, geheim).then(() => true, () => false);
 // Die ID ist mitgesichert, ein Datensatz lässt sich also nicht unbemerkt gegen einen anderen tauschen.
 export async function verschluessle(key, id, wert) {
   const iv = zufall(12);

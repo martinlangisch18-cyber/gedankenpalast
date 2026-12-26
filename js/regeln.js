@@ -89,10 +89,14 @@ export function kinder(id, motive) {
   return aus;
 }
 
-// Motive, die nur in verborgenen Träumen vorkommen. Auch ihre Namen sollen draußen nicht auftauchen.
+// Ein Traum ist verborgen, wenn er selbst oder eines seiner Motive (auch ein Oberbegriff) als privat markiert ist.
+export const privatDurch = (t, motive) => [...mitOber(bestaetigt(t), motive)].find(id => motive.get(id).privat);
+export const istVerborgen = (t, motive) => !!t.privat || !!privatDurch(t, motive);
+// Private Motive und solche, die nur in verborgenen Träumen vorkommen. Auch ihre Namen sollen draußen nicht auftauchen.
 export function verborgen(traeume, motive) {
   const drin = new Set(), offen = new Set();
-  for (const t of traeume) for (const id of mitOber(bestaetigt(t), motive)) (t.privat ? drin : offen).add(id);
+  for (const id of motive.keys()) if ([...mitOber([id], motive)].some(x => motive.get(x).privat)) drin.add(id);
+  for (const t of traeume) for (const id of mitOber(bestaetigt(t), motive)) (istVerborgen(t, motive) ? drin : offen).add(id);
   for (const id of offen) drin.delete(id);
   return drin;
 }

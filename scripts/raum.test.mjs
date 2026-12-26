@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { zerschneide, baueUm, lies, kurz, fingerabdruck } from '../js/import.js';
-import { verborgen } from '../js/regeln.js';
+import { verborgen, istVerborgen } from '../js/regeln.js';
 
 const text = 'Ich gehe durch den Wald. Dann passiert etwas Privates. Am Ende sehe ich den See.', a = text.indexOf('Dann'), b = text.indexOf('Am Ende');
 const stellen = [[[0, a], [b, text.length]], [[a, b]]];
@@ -32,4 +32,14 @@ test('Aufteilen behält ID, Eigenes und ergibt auf jedem Gerät dasselbe', () =>
 test('Motive nur aus verborgenen Träumen bleiben draußen unsichtbar', () => {
   const m = new Map(['a', 'b', 'c', 'o'].map(id => [id, { id, ober: id === 'b' ? 'o' : null }])), l = (...x) => x.map(motiv => ({ motiv, status: 'bestaetigt' }));
   assert.deepEqual([...verborgen([{ privat: true, links: l('a', 'c', 'o') }, { links: l('b', 'c') }], m)], ['a']);
+});
+
+test('Privater Raum verbirgt alle seine Träume, auch über Unterbegriffe', () => {
+  const m = new Map([['a', { id: 'a', privat: true }], ['kind', { id: 'kind', ober: 'a' }], ['b', { id: 'b' }]]), t = (...x) => ({ links: x.map(motiv => ({ motiv, status: 'bestaetigt' })) });
+  assert.deepEqual([t('a', 'b'), t('kind'), t('b'), { links: [{ motiv: 'a', status: 'verworfen' }] }].map(x => istVerborgen(x, m)), [true, true, false, false]);
+  assert.deepEqual([...verborgen([t('a', 'b'), t('b')], m)].sort(), ['a', 'kind']);
+});
+test('Raumschloss: nur das richtige Passwort passt', async () => {
+  const { neuesSchloss, schlossPasst } = await import('../js/krypto.js'), s = await neuesSchloss('1234');
+  assert.equal(await schlossPasst(s, '1234'), true); assert.equal(await schlossPasst(s, '1235'), false);
 });

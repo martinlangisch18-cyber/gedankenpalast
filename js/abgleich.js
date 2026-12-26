@@ -55,7 +55,7 @@ function ordne(m) {
     if (!a) { erste.set(k, o.id); continue; }
     um.set(o.id, a.id); m.delete(o.id);
     m.set(a.id, o.art === 'nacht' ? { ...a, versuche: liste([], a.versuche, o.versuche), ohne: a.ohne && o.ohne, schlaf: a.schlaf ?? o.schlaf }
-      : { ...a, varianten: liste([], a.varianten, o.varianten), zeichen: a.zeichen || o.zeichen, favorit: a.favorit || o.favorit, ober: a.ober || o.ober });
+      : { ...a, varianten: liste([], a.varianten, o.varianten), zeichen: a.zeichen || o.zeichen, favorit: a.favorit || o.favorit, privat: a.privat || o.privat, ober: a.ober || o.ober });
   }
   for (const o of m.values()) {
     if (o.art === 'motiv' && o.ober) { const z = um.get(o.ober) || o.ober, ober = z !== o.id && m.has(z) ? z : null; if (ober !== o.ober) m.set(o.id, { ...o, ober }); }
@@ -85,7 +85,7 @@ async function ruf(z, weg, { m = 'GET', daten, roh, erlaubt = [] } = {}) {
 const packe = async (key, name, wert) => { const s = await verschluessle(key, 'abgleich:' + name, wert); return b64(s.iv) + '.' + b64(s.ct); };
 async function packeAus(key, name, text) {
   let w; try { const [iv, ct] = text.trim().split('.'); w = await entschluessle(key, { id: 'abgleich:' + name, iv: un64(iv), ct: un64(ct) }); } catch { throw new AbgleichFehler('kaputt'); }
-  if (w.v !== 1) throw new AbgleichFehler('version');
+  if (w.v !== 1 && w.v !== 2) throw new AbgleichFehler('version');
   return w;
 }
 export async function liesKopf(z) {
@@ -122,11 +122,13 @@ async function hole(z, key) {
   }));
   return { head, baum, shas, fern, neu: [...new Set([...holen, ...Object.keys(z.shas).filter(n => !shas[n])])] };
 }
+// Ältere App-Versionen kennen private Räume und das Raumschloss nicht. Version 2 hält sie an, statt Verborgenes zu zeigen oder das Schloss zu verlieren.
+const neuartig = o => o.art === 'raum' || (o.art === 'motiv' && !!o.privat);
 // null heißt: Ein anderes Gerät war schneller, bitte noch einmal von vorn.
 async function schiebe(z, key, stand, faecher, kopf) {
   const je = new Map(faecher.map(n => [n, []]));
   for (const o of stand.values()) je.get(fachVon(o.id))?.push(o);
-  const dateien = await Promise.all([...je].map(async ([n, objekte]) => ({ path: n, mode: '100644', type: 'blob', content: await packe(key, n, { v: 1, objekte }) })));
+  const dateien = await Promise.all([...je].map(async ([n, objekte]) => ({ path: n, mode: '100644', type: 'blob', content: await packe(key, n, { v: objekte.some(neuartig) ? 2 : 1, objekte }) })));
   if (kopf) dateien.push({ path: 'kopf.json', mode: '100644', type: 'blob', content: await kopfText(key, kopf) });
   let baum = z.baum, t;
   while (dateien.length) {

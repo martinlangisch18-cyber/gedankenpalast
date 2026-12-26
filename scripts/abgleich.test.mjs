@@ -57,3 +57,10 @@ test('2500 Einträge, zufällige Änderungen auf drei Geräten laufen zusammen',
   for (let r = 0; r < 25; r++) { const x = [a, b, c][z(3)]; for (let k = 0; k < 4; k++) { const id = 't' + z(2500); z(4) ? x.setze({ ...(x.d.get(id) || T(id, 'neu')), titel: 'v' + r + k }) : x.d.delete(id); } if (z(2)) await x.ab(); }
   await alles(a, b, c); assert.equal(wie(a), wie(b)); assert.equal(wie(b), wie(c)); assert.ok(a.d.size > 2400);
 });
+test('Raumschloss und private Räume wandern mit, ihr Fach ist für ältere Versionen gesperrt', async () => {
+  const { a, b, g } = await paar([M('m1', 'See'), T('t1', 'x', { links: [{ motiv: 'm1', status: 'bestaetigt' }] })]);
+  a.setze({ id: 'raum', art: 'raum', schloss: { ct: 'A' } }).setze(M('m1', 'See', { privat: true })); b.setze(T('t2', 'y')); await alles(a, b);
+  assert.equal(wie(a), wie(b)); assert.equal(b.d.get('raum').schloss.ct, 'A'); assert.equal(b.d.get('m1').privat, true);
+  const v = async id => { const n = A.fachVon(id), [iv, ct] = g.blobs[g.trees[g.commits[g.ref].tree][n]].split('.'); return (await K.entschluessle(key, { id: 'abgleich:' + n, iv: K.un64(iv), ct: K.un64(ct) })).v; };
+  assert.deepEqual([await v('raum'), await v('m1'), await v('t2')], [2, 2, 1]);
+});

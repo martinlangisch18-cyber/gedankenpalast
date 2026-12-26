@@ -38,10 +38,10 @@ const LEDER = ['#5a2a26', '#25375c', '#2f4a3c', '#6b4a2b', '#4a3158', '#1f4b55',
 /* ---------- Bestand ---------- */
 let S = null; // offener Tresor, null = gesperrt
 function neuerBestand(objekte, key, kopf, istDemo) {
-  S = { key, kopf, demo: istDemo, raum: false, motive: new Map(), traeume: new Map(), naechte: new Map(), tok: new WeakMap() };
+  S = { key, kopf, demo: istDemo, raum: false, motive: new Map(), traeume: new Map(), naechte: new Map(), schloss: new Map(), tok: new WeakMap() };
   objekte.forEach(einordnen); frisch();
 }
-const fach = o => S[{ motiv: 'motive', traum: 'traeume', nacht: 'naechte' }[o.art]];
+const fach = o => S[{ motiv: 'motive', traum: 'traeume', nacht: 'naechte', raum: 'schloss' }[o.art]];
 const einordnen = o => fach(o)?.set(o.id, o);
 function frisch() { S.liste = S.index = S.voll = S.still = S.offen = null; S.merk = new WeakMap(); }
 const tokens = t => { let x = S.tok.get(t); if (!x) S.tok.set(t, x = R.zerlege(t.text)); return x; };
@@ -51,7 +51,9 @@ const pflege = t => R.pflegeLinks(t, R.finde(tokens(t), S.voll ??= R.baueIndex([
 const merk = t => { let x = S.merk.get(t); if (!x) S.merk.set(t, x = R.merkmale(t, S.motive).add('p:' + phase(datum(t)))); return x; };
 const datum = t => S.naechte.get(t.nacht)?.datum || t.zeit.slice(0, 10);
 // Verborgener Raum: S.raum entscheidet, welche Hälfte des Bestands die Ansichten sehen. Alles liest über alle() und traum().
-const hier = t => !!t.privat === S.raum;
+const hier = t => R.istVerborgen(t, S.motive) === S.raum;
+const durch = t => S.motive.get(R.privatDurch(t, S.motive)); // verborgener Raum, durch den dieser Traum verborgen ist
+const bleibtDrin = t => S.raum && !R.istVerborgen(t, S.motive) ? { ...t, privat: true } : t; // Lösen eines Motivs holt keinen Traum heraus
 const traum = id => { const t = S.traeume.get(id); return t && hier(t) ? t : undefined; };
 const still = () => S.still ??= S.raum ? new Set() : R.verborgen(S.traeume.values(), S.motive);
 const motiv = id => still().has(id) ? undefined : S.motive.get(id);
@@ -68,7 +70,7 @@ function sichere(objekte, loeschen = []) {
     if (!s.demo) await D.speichere(s.key, objekte, loeschen);
     if (S !== s) return;
     objekte.forEach(einordnen);
-    for (const id of loeschen) for (const f of [S.motive, S.traeume, S.naechte]) f.delete(id);
+    for (const id of loeschen) for (const f of [S.motive, S.traeume, S.naechte, S.schloss]) f.delete(id);
     frisch();
     if (!s.demo) { merke.setze('geaendert', Date.now()); plane(); }
   });
@@ -258,7 +260,7 @@ function traumSeite([id]) {
     ${woerter.length ? h`<details class="mehr mt" ${fest.size ? '' : roh('open')}><summary>Wörter aus diesem Traum aufnehmen${i('runter')}</summary><div class="reihe" style="padding-bottom:14px">${woerter.map(w => h`<button class="chip" data-tu="motivneu" data-t="${t.id}" data-wort="${w}">${w}</button>`)}</div></details>` : ''}
     ${nah.length ? h`<h2>Von hier aus weiter</h2><div class="zeilen">${nah.map(x => h`<a class="zeile" href="#/traum/${x.t.id}"><span>${x.gemeinsam.map(kName).join(' + ')}<small>${datumKurz(datum(x.t))}. ${anfang(x.t.text, 80)}</small></span>${i('weiter')}</a>`)}</div>` : ''}
     ${t.deutung ? h`<h2>Deutung</h2><p class="klein" style="white-space:pre-wrap">${t.deutung}</p>` : ''}
-    <div class="reihe mt" style="margin-top:32px"><button class="knopf" data-tu="lesen" data-t="${t.id}">Im Buch lesen</button><button class="knopf leise" data-tu="gpt" data-t="${t.id}">Für ChatGPT kopieren</button><button class="knopf leise" data-tu="deutung" data-t="${t.id}">${t.deutung ? 'Deutung ändern' : 'Deutung einfügen'}</button><button class="knopf leise" data-tu="umzug" data-t="${t.id}">${t.privat ? 'Zurück ins Regal' : 'In den verborgenen Raum'}</button></div>`;
+    <div class="reihe mt" style="margin-top:32px"><button class="knopf" data-tu="lesen" data-t="${t.id}">Im Buch lesen</button><button class="knopf leise" data-tu="gpt" data-t="${t.id}">Für ChatGPT kopieren</button><button class="knopf leise" data-tu="deutung" data-t="${t.id}">${t.deutung ? 'Deutung ändern' : 'Deutung einfügen'}</button>${durch(t) ? '' : h`<button class="knopf leise" data-tu="umzug" data-t="${t.id}">${t.privat ? 'Zurück ins Regal' : 'In den verborgenen Raum'}</button>`}</div>${durch(t) ? h`<p class="klein mt">Verborgen, weil der ganze Raum <a href="#/motiv/${durch(t).id}" style="text-decoration:underline">${durch(t).name}</a> verborgen ist.</p>` : ''}`;
 }
 const FUELL = new Set('ich dann der die das ein eine mein meine mehr alles überall und aber wir mir mich als wie was wo wer wenn weil neben unter über beim nur'.split(' '));
 const prueffall = (t, f, mitDatum) => h`<div class="prueffall"><span class="klein">${S.motive.get(f.id).name}${mitDatum ? h`, <a href="#/traum/${t.id}" style="text-decoration:underline">${datumKurz(datum(t))}</a>` : ''}${f.unsicher ? h` · <span class="blau">unsicher, bitte genau lesen</span>` : ''}</span><q>${ausschnitt(t.text, f.von, f.bis)}</q><div class="zwei"><button class="knopf leise" data-tu="pruefe" data-t="${t.id}" data-m="${f.id}" data-ja="1">Bestätigen</button><button class="knopf leise" data-tu="pruefe" data-t="${t.id}" data-m="${f.id}">Verwerfen</button></div></div>`;
@@ -274,9 +276,12 @@ function pruefen(_, q) {
 /* ---------- Verborgener Raum ---------- */
 // Tür: Überschrift im Palast gedrückt halten, dann Passwort. Nichts in der normalen Ansicht weist auf den Inhalt hin.
 const RAUM_FRIST = 6e4; // so lange darf die App im Hintergrund sein, bevor der Raum zugeht
+const raumSchloss = () => S.schloss.get('raum')?.schloss;
+// Kein echtes Passwortfeld, damit der Schlüsselbund weder das Palastpasswort überschreibt noch dieses hier von selbst einsetzt.
+const geheimFeld = (id, name) => h`<input class="feld geheim" type="text" id="${id}" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="${name}" aria-label="${name}" required>`;
 function raumFrage() {
   if (S.demo) return raumWechsel(true);
-  oeffneBlatt(h`<h2 id="blatt-titel">Verborgener Raum</h2><form id="raumform" class="stapel"><p class="klein">Öffnet sich nur mit dem Passwort deines Palasts.</p><input class="feld" type="password" id="raumpw" autocomplete="current-password" placeholder="Passwort" aria-label="Passwort" required><p class="fehlertext" id="fehler" role="alert"></p><div class="zwei"><button type="button" class="knopf leise" data-tu="blattzu">Abbrechen</button><button class="knopf">Öffnen</button></div></form>`);
+  oeffneBlatt(h`<h2 id="blatt-titel">Verborgener Raum</h2><form id="raumform" class="stapel">${raumSchloss() ? h`<p class="klein">Öffnet sich mit dem Passwort für diesen Raum. Vergessen? Dein Wiederherstellungscode passt auch.</p>${geheimFeld('raumpw', 'Passwort des Raums')}` : h`<p class="klein">Öffnet sich mit dem Passwort deines Palasts. Drinnen kannst du in den Einstellungen ein eigenes vergeben.</p><input class="feld" type="password" id="raumpw" autocomplete="current-password" placeholder="Passwort" aria-label="Passwort" required>`}<p class="fehlertext" id="fehler" role="alert"></p><div class="zwei"><button type="button" class="knopf leise" data-tu="blattzu">Abbrechen</button><button class="knopf">Öffnen</button></div></form>`);
 }
 function raumWechsel(an) {
   if (!S || S.raum === an) return;
@@ -302,7 +307,7 @@ function editor([id], q) {
   if (id && !alt) return palast();
   const heute = q.get('nacht') || R.nachtDatum();
   const t = alt ? { ...alt } : { id: K.neueId(), art: 'traum', nacht: null, titel: '', text: '', zeit: new Date().toISOString(), geaendert: null, klarheit: null, luzid: 'unklar', kontrolle: null, gefuehle: [], notiz: '', deutung: '', links: [], ...(S.raum && { privat: true }) };
-  ed = { t, datum: alt ? datum(alt) : heute, neu: !alt, alterText: t.text };
+  ed = { t, durch: !!alt && !!durch(alt), datum: alt ? datum(alt) : heute, neu: !alt, alterText: t.text };
   setze(h`<div class="editorkopf"><button class="textlink" data-tu="fertig">Fertig</button><span id="status" role="status">${alt ? 'Gespeichert' : S.demo ? 'Beispiel, wird nicht gespeichert' : 'Bereit'}</span></div>
     <h1 class="sr" tabindex="-1">Traum festhalten</h1><textarea id="text" aria-label="Traum" placeholder="Drei Stichwörter genügen." autocapitalize="sentences">${t.text}</textarea>
     <details class="mehr mt" ${q.get('mehr') ? roh('open') : ''}><summary>Am Morgen ergänzen${i('runter')}</summary>
@@ -313,7 +318,7 @@ function editor([id], q) {
       <div class="frage"><label for="f-datum">Morgen des Aufwachens</label><input class="feld" type="date" id="f-datum" data-feld="datum" value="${ed.datum}"></div>
       <div class="frage"><label for="f-titel">Titel, wenn du magst</label><input class="feld" id="f-titel" data-feld="titel" value="${t.titel}" autocomplete="off"></div>
       <div class="frage"><label for="f-notiz">Notiz</label><textarea class="feld" id="f-notiz" data-feld="notiz">${t.notiz}</textarea></div>
-      <div class="schalterzeile frage"><span>Nur im verborgenen Raum<small class="klein">Verschwindet aus Regal, Suche und Mustern</small></span><button type="button" class="schalter" role="switch" data-tu="privat" aria-checked="${!!t.privat}" aria-label="Nur im verborgenen Raum"></button></div>
+      <div class="schalterzeile frage"><span>Nur im verborgenen Raum<small class="klein">${ed.durch ? `Über den Raum ${durch(t).name} verborgen` : 'Verschwindet aus Regal, Suche und Mustern'}</small></span><button type="button" class="schalter" role="switch" data-tu="privat" ${ed.durch ? roh('disabled') : ''} aria-checked="${!!t.privat || ed.durch}" aria-label="Nur im verborgenen Raum"></button></div>
       <div class="reihe"><button class="knopf leise" data-tu="weiterer">Weiterer Traum dieser Nacht</button><a class="knopf leise" id="zur-nacht" href="#/nacht/${ed.datum}">Technik eintragen</a>${alt ? h`<button class="knopf fehler" data-tu="traumweg" data-t="${t.id}">Traum löschen</button>` : ''}</div></details>`);
   passeAn(); return null;
 }
@@ -329,7 +334,7 @@ async function sichereEntwurf(e = ed, ende) {
   if (!n || n.datum !== e.datum) { n = e.nachtObj = neueNacht(e.datum); }
   if (!S.naechte.has(n.id) || n.ohne) { n = e.nachtObj = { ...n, ohne: false }; mit.push(n); }
   e.t = { ...e.t, nacht: n.id, geaendert: !e.neu && e.t.text !== e.alterText ? new Date().toISOString() : e.t.geaendert };
-  if (ende) e.t.links = pflege(e.t);
+  if (ende) { e.t.links = pflege(e.t); if (e.durch && !R.istVerborgen(e.t, S.motive)) e.t.privat = true; }
   const stand = e.t;
   if (e.neu && !e.angelegt) { e.angelegt = true; if (ed === e) { history.replaceState(null, '', '#/schreiben/' + e.t.id); jetzt = location.hash; } }
   try { await sichere([...mit, stand]); if (ed === e && e.t === stand && !e.timer) status(S?.demo ? 'Beispiel, wird nicht gespeichert' : 'Gespeichert ' + uhr(Date.now())); }
@@ -360,6 +365,7 @@ function motivSeite([id]) {
     <div class="frage"><label for="m-zeichen">Traumzeichen</label><textarea class="feld" id="m-zeichen" placeholder="Wenn ich hier bin, frage ich mich, wie ich hierhergekommen bin.">${m.zeichen}</textarea><div class="schalterzeile"><span>Abends im Palast zeigen</span><button type="button" class="schalter" role="switch" id="m-favorit" data-tu="schalte" aria-checked="${!!m.favorit}" aria-label="Abends im Palast zeigen"></button></div></div>
     <div class="frage"><label for="m-ober">Gehört zum Oberbegriff</label><select class="feld" id="m-ober"><option value="">Keiner</option>${andere.filter(x => !unter.has(x.id)).map(x => h`<option value="${x.id}" ${m.ober === x.id ? roh('selected') : ''}>${x.name}</option>`)}</select></div>
     ${m.typ === 'ort' ? h`<fieldset class="frage"><legend>Tür</legend><div class="bilderwahl" data-name="bild">${TUEREN.map((n, k) => h`<button type="button" data-tu="waehle" data-wert="${k}" aria-pressed="${m.bild === k}" aria-label="${n}">${roh(tuer(k))}</button>`)}</div></fieldset>` : ''}
+    <div class="frage"><div class="schalterzeile"><span>Nur im verborgenen Raum<small class="klein">${mitKindern(id).length ? `${traeumeText(mitKindern(id).length)} mit diesem Schild ${mitKindern(id).length === 1 ? 'verschwindet' : 'verschwinden'} dann überall aus der normalen Ansicht, auch aus anderen Räumen.` : 'Träume mit diesem Schild erscheinen dann nur dort.'}</small></span><button type="button" class="schalter" role="switch" id="m-privat" data-tu="schalte" aria-checked="${!!m.privat}" aria-label="Nur im verborgenen Raum"></button></div></div>
     <button class="knopf">Speichern</button></form>
     <h2>Ordnen</h2><div class="reihe"><button class="knopf leise" data-tu="schiebe" data-m="${id}" data-um="-1">Nach vorn</button><button class="knopf leise" data-tu="schiebe" data-m="${id}" data-um="1">Nach hinten</button><span class="klein">Platz ${nachbarn(m).indexOf(m) + 1} von ${nachbarn(m).length}</span></div>
     ${andere.length > 1 ? h`<div class="frage mt"><label for="m-ziel">Mit einem anderen Raum zusammenführen</label><select class="feld" id="m-ziel"><option value="">Raum wählen</option>${andere.filter(x => x.id !== id).map(x => h`<option value="${x.id}">${x.name}</option>`)}</select><button class="knopf leise" style="margin-top:10px" data-tu="fuehre" data-m="${id}">Zusammenführen</button></div>` : ''}
@@ -479,7 +485,7 @@ async function gleicheAb() {
       kopf: () => s.kopf,
       merke: (z, faecher) => reihe(() => D.abgleichSchreiben(s.key, z, faecher, G.fachVon)),
       uebernimm: (z, faecher, basis) => reihe(async () => {
-        const hier = new Map([...s.motive, ...s.traeume, ...s.naechte]), stand = G.fuehreZusammen(basis, hier, z.basis);
+        const hier = new Map([...s.motive, ...s.traeume, ...s.naechte, ...s.schloss]), stand = G.fuehreZusammen(basis, hier, z.basis);
         const objekte = [...stand.values()].filter(o => !G.gleich(o, hier.get(o.id))), weg = [...hier.keys()].filter(id => !stand.has(id));
         if (objekte.length || weg.length) {
           // Was gerade offen ist, wird nicht unter den Händen verändert.
@@ -488,7 +494,7 @@ async function gleicheAb() {
         }
         if (objekte.length || weg.length || faecher.length || z.head !== a.z.head) await D.abgleichSchreiben(s.key, z, faecher, G.fachVon, objekte, weg);
         if (S !== s) throw new Hinweis('zu');
-        if (objekte.length || weg.length) { neues = true; for (const id of weg) for (const f of [s.motive, s.traeume, s.naechte]) f.delete(id); objekte.forEach(einordnen); frisch(); }
+        if (objekte.length || weg.length) { neues = true; for (const id of weg) for (const f of [s.motive, s.traeume, s.naechte, s.schloss]) f.delete(id); objekte.forEach(einordnen); frisch(); }
         return stand;
       }),
     });
@@ -538,6 +544,7 @@ function mehr() {
   const s = +merke.lies('sicherung', 0);
   navigator.storage?.persisted?.().then(p => { const e = $('#dauerhaft'); if (e) e.textContent = p ? 'Der Browser hat dauerhaften Speicher zugesagt.' : 'Der Browser hat keinen dauerhaften Speicher zugesagt. Lege die App auf den Homebildschirm und sichere regelmäßig.'; });
   return h`${kopf()}<h1 tabindex="-1">Einstellungen</h1>
+    ${S.raum && !S.demo ? h`<h2>Verborgener Raum</h2><p class="klein">${raumSchloss() ? 'Dieser Raum hat ein eigenes Passwort.' : 'Dieser Raum öffnet sich mit deinem Palastpasswort.'}</p><div class="reihe mt"><button class="knopf leise" data-tu="raumpw">${raumSchloss() ? 'Passwort ändern' : 'Eigenes Passwort vergeben'}</button>${raumSchloss() ? h`<button class="knopf leise" data-tu="raumpwweg">Palastpasswort verwenden</button>` : ''}</div>` : ''}
     <h2>Sicherung</h2><p class="klein">Die Datei ist verschlüsselt. Öffnen lässt sie sich nur mit deinem Passwort oder dem Wiederherstellungscode. ${s ? 'Zuletzt gesichert am ' + new Date(s).toLocaleDateString('de-DE') + '.' : 'Bisher gibt es keine Sicherung.'}</p><p class="klein" id="dauerhaft" style="margin-top:8px"></p>
     <div class="reihe mt"><button class="knopf" data-tu="sichern" ${S.demo ? roh('disabled') : ''}>Sicherung speichern</button><button class="knopf leise" data-tu="einspielen" ${S.demo ? roh('disabled') : ''}>Sicherung einspielen</button></div>
     ${S.demo ? '' : h`<h2>Geräte</h2><a class="zeile zeilen" href="#/abgleich"><span>Abgleich mit anderen Geräten<small id="ab-status">${ab ? abStatus() : 'Aus. Verbinde zum Beispiel iPhone und Laptop.'}</small></span>${i('weiter')}</a>`}
@@ -624,19 +631,21 @@ const A = {
   privat: e => { const an = !ed.t.privat; ed.t = { ...ed.t, privat: an || undefined }; e.setAttribute('aria-checked', an); geschrieben(); },
   umzug: async e => { const t = traum(e.dataset.t), n = { ...t, privat: !t.privat || undefined }; await sichere([n]); geh('#/regal', true); umgezogen(n); },
   raumzu: () => raumWechsel(false),
+  raumpw: () => oeffneBlatt(h`<h2 id="blatt-titel">Passwort für diesen Raum</h2><form id="raumpwform" class="stapel">${geheimFeld('raumpw1', 'Neues Passwort, mindestens 4 Zeichen')}${geheimFeld('raumpw2', 'Neues Passwort wiederholen')}<p class="klein">Das Palastpasswort öffnet diesen Raum dann nicht mehr. Vergisst du das neue, hilft nur dein Wiederherstellungscode.${ab ? ' Es gilt auch auf deinen anderen Geräten.' : ''}</p><p class="fehlertext" id="fehler" role="alert"></p><button class="knopf">Speichern</button></form>`),
+  raumpwweg: async () => { await sichere([{ id: 'raum', art: 'raum', schloss: null }]); zeige(scrollY); melde('Es gilt wieder das Palastpasswort'); },
   weiterer: async () => { const d = ed.datum; await schliesseEntwurf(); geh('#/neu?nacht=' + d, true); $('#text')?.focus(); },
   traumweg: e => frageNach('Diesen Traum löschen?', 'Text und Verknüpfungen verschwinden von diesem Gerät. Das lässt sich nicht rückgängig machen.', 'Löschen', 'traumwegja', { t: e.dataset.t }),
   traumwegja: async e => { clearTimeout(ed?.timer); ed = null; await sichere([], [e.dataset.t]); geh('#/regal', true); melde('Traum gelöscht'); },
-  loesen: async e => { const t = traum(e.dataset.t), id = e.dataset.m, da = funde(t).some(f => f.id === id); await sichere([{ ...t, links: [...t.links.filter(l => l.motiv !== id), ...(da ? [{ motiv: id, status: 'verworfen', stelle: '' }] : [])] }]); zeige(scrollY); },
+  loesen: async e => { const t = traum(e.dataset.t), id = e.dataset.m, da = funde(t).some(f => f.id === id); await sichere([bleibtDrin({ ...t, links: [...t.links.filter(l => l.motiv !== id), ...(da ? [{ motiv: id, status: 'verworfen', stelle: '' }] : [])] })]); zeige(scrollY); },
   pruefe: async e => { const t = traum(e.dataset.t), f = R.vorschlaege(t, funde(t), S.motive).find(x => x.id === e.dataset.m); if (!f) return; const y = scrollY; await sichere([mitLink(t, f, e.dataset.ja ? 'bestaetigt' : 'verworfen')]); zeige(y); },
   alleklar: async e => { const neu = new Map(); let n = 0; for (const { t, f } of offene()) if (!f.unsicher && (!e.dataset.m || f.id === e.dataset.m)) { neu.set(t.id, mitLink(neu.get(t.id) || t, f, 'bestaetigt')); n++; } await sichere([...neu.values()]); zeige(0); melde(zahl(n, 'Stelle', 'Stellen') + ' bestätigt'); },
   motivneu: e => motivDialog(e.dataset.t, e.dataset.wort),
   rueckwirkend: async e => { await sichere([{ ...S.motive.get(e.dataset.m), rueckwirkend: true }]); geh('#/pruefen?m=' + e.dataset.m); },
   schiebe: async e => { const m = S.motive.get(e.dataset.m), l = nachbarn(m), b = l[l.indexOf(m) + +e.dataset.um]; if (!b) return; await sichere([{ ...m, pos: b.pos }, { ...b, pos: m.pos }]); zeige(scrollY); },
   fuehre: e => { const ziel = S.motive.get($('#m-ziel').value), m = S.motive.get(e.dataset.m); if (!ziel) return melde('Wähle zuerst einen Raum.'); frageNach(`${m.name} in ${ziel.name} aufgehen lassen?`, `Alle Träume und Schreibweisen wandern zu ${ziel.name}. Der Raum ${m.name} verschwindet.`, 'Zusammenführen', 'fuehreja', { m: m.id, z: ziel.id }); },
-  fuehreja: async e => { const r = R.fuehreZusammen(e.dataset.m, e.dataset.z, [...S.traeume.values()], S.motive); await sichere([...r.motive, ...r.traeume], [e.dataset.m]); geh(regalLink(['m:' + e.dataset.z]), true); melde('Zusammengeführt'); },
+  fuehreja: async e => { const r = R.fuehreZusammen(e.dataset.m, e.dataset.z, [...S.traeume.values()], S.motive), privat = [e.dataset.m, e.dataset.z].some(x => S.motive.get(x).privat); await sichere([...r.motive.map(m => m.id === e.dataset.z && privat ? { ...m, privat } : m), ...r.traeume], [e.dataset.m]); geh(regalLink(['m:' + e.dataset.z]), true); melde('Zusammengeführt'); },
   motivweg: e => frageNach(`${S.motive.get(e.dataset.m).name} löschen?`, 'Das Brett und alle Zuordnungen verschwinden. Die Träume selbst bleiben unverändert.', 'Löschen', 'motivwegja', { m: e.dataset.m }),
-  motivwegja: async e => { const id = e.dataset.m; await sichere([...[...S.motive.values()].filter(m => m.ober === id).map(m => ({ ...m, ober: null })), ...[...S.traeume.values()].filter(t => t.links.some(l => l.motiv === id)).map(t => ({ ...t, links: t.links.filter(l => l.motiv !== id) }))], [id]); geh('#/regal', true); },
+  motivwegja: async e => { const id = e.dataset.m, zu = new Set(S.motive.get(id).privat ? mitKindern(id).map(t => t.id) : []); await sichere([...[...S.motive.values()].filter(m => m.ober === id).map(m => ({ ...m, ober: null })), ...[...S.traeume.values()].filter(t => zu.has(t.id) || t.links.some(l => l.motiv === id)).map(t => ({ ...t, ...(zu.has(t.id) && { privat: true }), links: t.links.filter(l => l.motiv !== id) }))], [id]); geh('#/regal', true); },
   versuch: async e => { const d = e.dataset.d, n = [...S.naechte.values()].find(x => x.datum === d) || neueNacht(d), zeit = $('#versuch-zeit').value; if (!zeit) return melde('Bitte eine Uhrzeit wählen.'); await sichere([{ ...n, versuche: [...n.versuche, { technik: gewaehlt(app, 'technik'), zeit }] }]); zeige(scrollY); },
   versuchweg: async e => { const n = [...S.naechte.values()].find(x => x.datum === e.dataset.d); await sichere([{ ...n, versuche: n.versuche.filter((_, k) => k !== +e.dataset.k) }]); zeige(scrollY); },
   ohne: async e => { const n = [...S.naechte.values()].find(x => x.datum === e.dataset.d) || neueNacht(e.dataset.d); await sichere([{ ...n, ohne: !n.ohne }]); zeige(scrollY); },
@@ -680,14 +689,19 @@ let datei = null, neu = null;
 
 const F = {
   motivneu: nimmAuf,
-  async raumform() { const s = S; await versucheSchluessel(s.kopf, $('#raumpw').value); if (S === s) { blatt.close(); blatt.innerHTML = ''; raumWechsel(true); } },
+  async raumpwform() {
+    const p = $('#raumpw1').value; if (p.length < 4) throw new Hinweis('Nimm mindestens 4 Zeichen.'); if (p !== $('#raumpw2').value) throw new Hinweis('Die Passwörter sind verschieden.');
+    const s = S, schloss = await K.neuesSchloss(p); if (S !== s) return; await sichere([{ id: 'raum', art: 'raum', schloss }]); blatt.close(); blatt.innerHTML = ''; zeige(scrollY); melde('Der Raum hat jetzt ein eigenes Passwort');
+  },
+  async raumform() { const s = S, p = $('#raumpw').value, eigen = raumSchloss(); if (!eigen) await versucheSchluessel(s.kopf, p); else if (!await K.schlossPasst(eigen, p)) await K.oeffne(s.kopf, p, 'code'); if (S === s) { blatt.close(); blatt.innerHTML = ''; raumWechsel(true); } },
   async motivform(f) {
     const m = S.motive.get(f.dataset.id), name = $('#m-name').value.trim(), varianten = [...new Set($('#m-var').value.split('\n').map(x => x.trim()).filter(x => R.zerlege(x).length))];
     if (!R.zerlege(name).length) return melde('Der Name braucht mindestens ein Wort.');
     const doppelt = [...S.motive.values()].find(x => x.id !== m.id && R.wort(x.name) === R.wort(name));
     if (doppelt) return melde(`${doppelt.name} gibt es schon. Du kannst beide zusammenführen.`);
-    const neueRegel = name !== m.name || varianten.some(v => !m.varianten.includes(v));
-    await sichere([{ ...m, name, varianten, typ: gewaehlt(f, 'typ'), zeichen: $('#m-zeichen').value.trim(), favorit: $('#m-favorit').getAttribute('aria-checked') === 'true', ober: $('#m-ober').value || null, bild: +(gewaehlt(f, 'bild') ?? m.bild), ...(neueRegel && { seit: new Date().toISOString(), rueckwirkend: false }) }]);
+    const privat = $('#m-privat').getAttribute('aria-checked') === 'true', neueRegel = name !== m.name || varianten.some(v => !m.varianten.includes(v));
+    await sichere([{ ...m, name, varianten, typ: gewaehlt(f, 'typ'), zeichen: $('#m-zeichen').value.trim(), favorit: $('#m-favorit').getAttribute('aria-checked') === 'true', privat: privat || undefined, ober: $('#m-ober').value || null, bild: +(gewaehlt(f, 'bild') ?? m.bild), ...(neueRegel && { seit: new Date().toISOString(), rueckwirkend: false }) }]);
+    if (!motiv(m.id) || (S.raum && m.privat && !privat)) { geh('#/regal', true); return umgezogen({ privat }); }
     geh(regalLink(['m:' + m.id]), true); if (neueRegel) bieteRueckwirkend(m.id); else melde('Gespeichert');
   },
   async abform() {
