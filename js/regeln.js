@@ -89,6 +89,13 @@ export function kinder(id, motive) {
   return aus;
 }
 
+// Motive, die nur in verborgenen Träumen vorkommen. Auch ihre Namen sollen draußen nicht auftauchen.
+export function verborgen(traeume, motive) {
+  const drin = new Set(), offen = new Set();
+  for (const t of traeume) for (const id of mitOber(bestaetigt(t), motive)) (t.privat ? drin : offen).add(id);
+  for (const id of offen) drin.delete(id);
+  return drin;
+}
 // Je Traum zählt ein Motiv einmal, je Paar ein gemeinsamer Traum einmal.
 export function zaehle(traeume, motive, ober = false) {
   const einzeln = new Map(), paare = new Map();

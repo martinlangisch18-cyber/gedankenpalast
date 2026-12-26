@@ -110,10 +110,11 @@ function ausText(text, mdy) {
 function ausPaket(j) {
   const s = v => typeof v === 'string' ? v.trim() : '', eins = (v, l, sonst) => l.includes(v) ? v : sonst, je = new Map();
   const motive = (Array.isArray(j.motive) ? j.motive : []).filter(m => s(m?.name)).map(m => ({ name: s(m.name), typ: eins(m.typ, ['ort', 'person', 'handlung', 'symbol'], 'symbol'), ober: s(m.ober) || null, varianten: (m.varianten || []).map(s).filter(Boolean), bild: Number.isInteger(m.bild) && m.bild >= 0 ? m.bild : 0 }));
-  const namen = new Set(motive.map(m => m.name)), alle = (Array.isArray(j.traeume) ? j.traeume : []).map(t => {
+  const namen = new Set(motive.map(m => m.name)), verbunden = t => (t?.links || []).filter(l => namen.has(l?.motiv)).map(l => ({ motiv: l.motiv, stelle: s(l.stelle) })), alle = (Array.isArray(j.traeume) ? j.traeume : []).map(t => {
     const d = liesDatum(s(t?.datum)), n = je.get(d?.datum) || 0; je.set(d?.datum, n + 1);
     return { datum: d?.datum || null, zeit: d ? new Date(+new Date(d.zeit) + n * 1000).toISOString() : null, titel: s(t?.titel), text: typeof t?.text === 'string' ? t.text : '', notiz: s(t?.notiz), luzid: eins(t?.luzid, ['luzid', 'nicht', 'verdacht'], 'unklar'),
-      kontrolle: eins(t?.kontrolle, ['keine', 'etwas', 'viel'], null), gefuehle: (t?.gefuehle || []).map(s).filter(Boolean), links: (t?.links || []).filter(l => namen.has(l?.motiv)).map(l => ({ motiv: l.motiv, stelle: s(l.stelle) })) };
+      kontrolle: eins(t?.kontrolle, ['keine', 'etwas', 'viel'], null), gefuehle: (t?.gefuehle || []).map(s).filter(Boolean), links: verbunden(t),
+      ...(Array.isArray(t?.teile) && t.teile.length && { teile: t.teile.map(x => ({ privat: x?.privat === true, stellen: x?.stellen, titel: s(x?.titel), luzid: eins(x?.luzid, ['luzid', 'nicht', 'verdacht'], 'unklar'), kontrolle: eins(x?.kontrolle, ['keine', 'etwas', 'viel'], null), gefuehle: (x?.gefuehle || []).map(s).filter(Boolean), links: verbunden(x) })) }) };
   });
   return { traeume: alle.filter(t => t.text.trim()), leer: alle.filter(t => !t.text.trim()).length, ignoriert: [], motive };
 }
@@ -162,6 +163,27 @@ export function ergaenze(alt, neu, id) {
   if (!alt.titel && neu.titel) dazu.titel = neu.titel;
   return Object.keys(dazu).length ? { ...alt, ...dazu } : null;
 }
+// Schneidet einen Text nach [von, bis]-Stellen in Teile. null, wenn etwas fehlen oder doppelt vorkommen würde.
+export function zerschneide(text, teile) {
+  const alle = teile.flatMap(t => Array.isArray(t.stellen) ? t.stellen : [[-1, -1]]).sort((a, b) => a[0] - b[0]); let pos = 0;
+  for (const [von, bis] of alle) { if (!Number.isInteger(von) || !Number.isInteger(bis) || von < pos || bis <= von || bis > text.length || text.slice(pos, von).trim()) return null; pos = bis; }
+  if (text.slice(pos).trim()) return null;
+  return teile.map(({ stellen: l }) => l.reduce((x, [von, bis], n) => { const luecke = n ? text.slice(l[n - 1][1], von) : ''; return x + (n && (luecke.trim() || von < l[n - 1][1]) ? '\n\n' : luecke) + text.slice(von, bis); }, '').trim());
+}
+// Vorhandenen Traum aufteilen oder verbergen. Der erste Teil behält die ID, weitere bekommen eine feste, damit zwei Geräte dasselbe Ergebnis haben.
+export function baueUm(alt, neu, id, datum) {
+  const texte = alt.text.trim() === neu.text.trim() && zerschneide(neu.text, neu.teile); // ältere Importe haben Leerraum am Rand entfernt
+  if (!texte) return null;
+  const link = l => ({ motiv: id(l.motiv), status: 'bestaetigt', stelle: l.stelle, hand: !l.stelle }), aus = kurz(fingerabdruck(datum, alt.text));
+  if (neu.teile.length === 1) return [{ ...alt, privat: neu.teile[0].privat || undefined, links: [...alt.links, ...neu.teile[0].links.filter(l => !alt.links.some(x => x.motiv === id(l.motiv))).map(link)] }];
+  const bekannt = new Set(neu.links.map(l => id(l.motiv))), eigene = alt.links.filter(l => !bekannt.has(l.motiv)); // selbst Verknüpftes bleibt erhalten
+  return neu.teile.map((t, n) => ({
+    ...alt, id: n ? `${alt.id}-${n + 1}` : alt.id, aus, text: texte[n], titel: n || !alt.titel || alt.titel === neu.titel ? t.titel : alt.titel, zeit: new Date(+new Date(alt.zeit) + n).toISOString(), privat: t.privat || undefined,
+    luzid: alt.luzid === neu.luzid ? t.luzid : alt.luzid, kontrolle: alt.kontrolle === neu.kontrolle ? t.kontrolle : alt.kontrolle, gefuehle: [...new Set([...t.gefuehle, ...alt.gefuehle.filter(g => !neu.gefuehle.includes(g))])],
+    links: [...t.links.map(link), ...eigene.filter(l => l.stelle && texte.some(x => x.includes(l.stelle)) ? texte[n].includes(l.stelle) : !n)], ...(n && { notiz: '', deutung: '' }),
+  }));
+}
+export const kurz = s => { let a = 0xdeadbeef, b = 0x41c6ce57; for (let k = 0; k < s.length; k++) { const c = s.charCodeAt(k); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); } return (a >>> 0).toString(36) + (b >>> 0).toString(36); };
 export const fingerabdruck = (datum, text) => datum + '|' + wort(text).replace(/[^\p{L}\p{N}]/gu, '');
 // Dateien ohne UTF-8 (ältere Windows-Exporte) werden als Windows-1252 gelesen.
 export function dekodiere(puffer) {

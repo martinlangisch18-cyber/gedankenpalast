@@ -38,20 +38,26 @@ const LEDER = ['#5a2a26', '#25375c', '#2f4a3c', '#6b4a2b', '#4a3158', '#1f4b55',
 /* ---------- Bestand ---------- */
 let S = null; // offener Tresor, null = gesperrt
 function neuerBestand(objekte, key, kopf, istDemo) {
-  S = { key, kopf, demo: istDemo, motive: new Map(), traeume: new Map(), naechte: new Map(), tok: new WeakMap() };
+  S = { key, kopf, demo: istDemo, raum: false, motive: new Map(), traeume: new Map(), naechte: new Map(), tok: new WeakMap() };
   objekte.forEach(einordnen); frisch();
 }
 const fach = o => S[{ motiv: 'motive', traum: 'traeume', nacht: 'naechte' }[o.art]];
 const einordnen = o => fach(o)?.set(o.id, o);
-function frisch() { S.liste = S.index = S.offen = null; S.merk = new WeakMap(); }
+function frisch() { S.liste = S.index = S.voll = S.still = S.offen = null; S.merk = new WeakMap(); }
 const tokens = t => { let x = S.tok.get(t); if (!x) S.tok.set(t, x = R.zerlege(t.text)); return x; };
-const index = () => S.index ??= R.baueIndex([...S.motive.values()]);
+const index = () => S.index ??= R.baueIndex([...S.motive.values()].filter(m => !still().has(m.id)));
 const funde = t => R.finde(tokens(t), index());
+const pflege = t => R.pflegeLinks(t, R.finde(tokens(t), S.voll ??= R.baueIndex([...S.motive.values()])), tokens(t)); // immer mit allen Motiven, sonst gingen Verknüpfungen verloren
 const merk = t => { let x = S.merk.get(t); if (!x) S.merk.set(t, x = R.merkmale(t, S.motive).add('p:' + phase(datum(t)))); return x; };
 const datum = t => S.naechte.get(t.nacht)?.datum || t.zeit.slice(0, 10);
-const alle = () => S.liste ??= [...S.traeume.values()].sort((a, b) => datum(b).localeCompare(datum(a)) || b.zeit.localeCompare(a.zeit));
+// Verborgener Raum: S.raum entscheidet, welche Hälfte des Bestands die Ansichten sehen. Alles liest über alle() und traum().
+const hier = t => !!t.privat === S.raum;
+const traum = id => { const t = S.traeume.get(id); return t && hier(t) ? t : undefined; };
+const still = () => S.still ??= S.raum ? new Set() : R.verborgen(S.traeume.values(), S.motive);
+const motiv = id => still().has(id) ? undefined : S.motive.get(id);
+const alle = () => S.liste ??= [...S.traeume.values()].filter(hier).sort((a, b) => datum(b).localeCompare(datum(a)) || b.zeit.localeCompare(a.zeit));
 const offene = () => S.offen ??= alle().flatMap(t => R.vorschlaege(t, funde(t), S.motive).map(f => ({ t, f })));
-const motivListe = typ => [...S.motive.values()].filter(m => !typ || m.typ === typ).sort((a, b) => a.pos - b.pos);
+const motivListe = typ => [...S.motive.values()].filter(m => (!typ || m.typ === typ) && !still().has(m.id)).sort((a, b) => a.pos - b.pos);
 const nachbarn = m => motivListe(m.typ);
 
 // Schreibvorgänge laufen nacheinander, damit nie ein alter Stand einen neueren überholt.
@@ -72,7 +78,7 @@ function sichere(objekte, loeschen = []) {
 
 /* ---------- Texte zu Träumen ---------- */
 const kName = k => k[0] === 'm' ? S.motive.get(k.slice(2))?.name ?? '' : k[0] === 'g' ? k.slice(2) : k[0] === 'p' ? PHASEN[k[2]] : { 'k:luzid': 'Klarträume', 'k:verdacht': 'Traumverdacht' }[k];
-const kGibt = k => k[0] === 'm' ? S.motive.has(k.slice(2)) : k[0] === 'g' || /^p:[0-7]$/.test(k) || k === 'k:luzid' || k === 'k:verdacht';
+const kGibt = k => k[0] === 'm' ? !!motiv(k.slice(2)) : k[0] === 'g' || /^p:[0-7]$/.test(k) || k === 'k:luzid' || k === 'k:verdacht';
 function titel(t, ohne = []) {
   if (t.titel) return t.titel;
   const raus = new Set(ohne), rang = { ort: 0, handlung: 1, person: 2, symbol: 3 };
@@ -119,7 +125,7 @@ function zeige(rolle) {
   if (stand) { app.querySelectorAll('.buecher').forEach((x, n) => { if (stand.quer[n]) x.scrollLeft = stand.quer[n]; }); if (lese && stand.buch) lese.rolle = stand.buch; }
   if (ab?.wartet) plane(500);
 }
-function setze(inhalt) { app.innerHTML = (S?.demo && !/schreibt|liest/.test(document.body.className) ? teil(h`<p class="klein" style="position:relative;z-index:3;text-align:center">Beispielträume, nichts wird gespeichert. <button class="textlink" data-tu="sperren">Beenden</button></p>`) : '') + teil(inhalt); }
+function setze(inhalt) { app.innerHTML = (S?.raum && !/schreibt|liest/.test(document.body.className) ? teil(h`<p class="klein raumzeile">Verborgener Raum <button class="textlink" data-tu="raumzu">Verlassen</button></p>`) : '') + (S?.demo && !/schreibt|liest/.test(document.body.className) ? teil(h`<p class="klein" style="position:relative;z-index:3;text-align:center">Beispielträume, nichts wird gespeichert. <button class="textlink" data-tu="sperren">Beenden</button></p>`) : '') + teil(inhalt); }
 const kopf = (weg, rechts) => h`<div class="kopf"><button class="nackt" data-tu="zurueck" data-weg="${weg || '#/'}" aria-label="Zurück">${i('zurueck')}</button>${rechts || ''}</div>`;
 const auswahl = (name, werte, ist, klasse = '') => h`<div class="segment ${klasse}" role="group" data-name="${name}">${Object.entries(werte).map(([k, v]) => h`<button type="button" data-tu="waehle" data-wert="${k}" aria-pressed="${String(ist) === k}">${v}</button>`)}</div>`;
 
@@ -131,15 +137,15 @@ function palast() {
   const zeichen = abend.length ? h`<h2>Für heute Abend</h2><div class="stapel">${abend.map(m => h`<a href="${regalLink(['m:' + m.id])}"><p class="zeichen">${m.zeichen}</p><p class="klein">${m.name}</p></a>`)}</div>` : '';
   const alleOrte = orte.slice(0, 9);
   return h`<header class="saal"><img src="img/saal.webp" alt="" width="1440" height="1800"><div class="oben"><button class="nackt" data-tu="sperren" aria-label="Sperren">${i('schloss')}</button><a class="nackt" href="#/mehr" aria-label="Einstellungen und Sicherung">${i('mehr')}</a></div>
-    <h1 tabindex="-1">Gedankenpalast</h1><p class="unter klein">${S.traeume.size ? traeumeText(S.traeume.size) + ' im Regal' : 'Noch sind die Regale leer.'}</p><button class="knopf aufnahme" data-tu="neu">Traum festhalten</button></header>
+    <h1 tabindex="-1" ${S.raum ? '' : roh('id="palasttitel"')}>${S.raum ? 'Verborgener Raum' : 'Gedankenpalast'}</h1><p class="unter klein">${alle().length ? traeumeText(alle().length) + (S.raum ? ', nur hier sichtbar' : ' im Regal') : 'Noch sind die Regale leer.'}</p><button class="knopf aufnahme" data-tu="neu">Traum festhalten</button></header>
     ${offen ? h`<a class="zeile" href="#/pruefen"><span>${zahl(offen, 'Fundstelle wartet', 'Fundstellen warten')}<small>Bestätigen, dann wandern die Träume in ihre Regale</small></span>${i('weiter')}</a>` : ''}
     ${ab?.fehler && !AB_STILL.includes(ab.fehler) ? h`<a class="zeile" href="#/abgleich"><span>Der Abgleich braucht dich<small>${abStatus()}</small></span>${i('weiter')}</a>` : ''}
     ${sicherungFaellig() ? h`<a class="zeile" href="#/mehr"><span>Sicherung anlegen<small>${ab ? 'Der Abgleich ersetzt keine Sicherung' : 'Deine Träume liegen nur auf diesem Gerät'}</small></span>${i('weiter')}</a>` : ''}
     ${istAbend ? zeichen : ''}
-    ${S.traeume.size ? '' : h`<h2>Der erste Eintrag</h2><p class="klein">Drei Stichwörter genügen. Danach wählst du daraus Orte, Personen und Handlungen, und jedes davon beschriftet ein eigenes Regalbrett.</p><a class="textlink" href="#/import">Träume aus einer anderen App übernehmen</a>`}
+    ${alle().length ? '' : S.raum ? h`<h2>Noch leer</h2><p class="klein">Was du hier schreibst, bleibt hier. Vorhandene Träume holst du über „Details“ und „In den verborgenen Raum“.</p>` : h`<h2>Der erste Eintrag</h2><p class="klein">Drei Stichwörter genügen. Danach wählst du daraus Orte, Personen und Handlungen, und jedes davon beschriftet ein eigenes Regalbrett.</p><a class="textlink" href="#/import">Träume aus einer anderen App übernehmen</a>`}
     ${paare.length ? h`<h2>Oft zusammen</h2><div class="regal">${paare.map(([k]) => { const p = k.split('|').map(x => 'm:' + x); return brett(p.map(kName).join(' + '), alle().filter(t => p.every(x => R.bestaetigt(t).includes(x.slice(2)))), regalLink(p), p); })}</div>` : ''}
     ${orte.length ? h`<h2>Orte</h2><div class="tueren">${alleOrte.map(m => h`<a href="${regalLink(['m:' + m.id])}">${roh(tuer(m.bild))}<div>${m.name}<span>${traeumeText(n(m.id))}</span></div></a>`)}</div>${orte.length > 9 ? h`<a class="textlink mt" href="#/regal?f=ort">Alle ${orte.length} Orte</a>` : ''}` : ''}
-    ${S.traeume.size ? h`<h2>Weitere Räume</h2><div class="zeilen">${['person', 'handlung', 'symbol'].map(t => h`<a class="zeile" href="#/regal?f=${t}"><span>${TYPEN[t][1]}</span><span class="n klein">${motivListe(t).length}</span>${i('weiter')}</a>`)}
+    ${alle().length ? h`<h2>Weitere Räume</h2><div class="zeilen">${['person', 'handlung', 'symbol'].map(t => h`<a class="zeile" href="#/regal?f=${t}"><span>${TYPEN[t][1]}</span><span class="n klein">${motivListe(t).length}</span>${i('weiter')}</a>`)}
       <a class="zeile" href="${regalLink(['k:luzid'])}"><span>Klarträume</span><span class="n klein">${alle().filter(t => t.luzid === 'luzid').length}</span>${i('weiter')}</a></div>` : ''}
     ${istAbend ? '' : zeichen}
     <h2>Diese Nacht</h2><a class="zeile zeilen" href="#/nacht/${R.nachtDatum()}"><span>Technik oder Nacht ohne Erinnerung<small>WILD, MILD und WBTB zählen auch ohne Traum</small><small>${roh(mondbild(phase(R.nachtDatum())))}${PHASEN[phase(R.nachtDatum())]}</small></span>${i('weiter')}</a>`;
@@ -186,8 +192,8 @@ function regal(_, q) {
     <div class="${m?.typ === 'ort' ? 'raumtitel' : ''}"><div><h1 tabindex="-1">${ueberschrift}</h1><p class="klein" style="margin-top:6px">${traeumeText(drin.length)}${drin.length > 1 ? `, ${datumKurz(datum(drin.at(-1)))} bis ${datumKurz(datum(drin[0]))}` : ''}</p></div></div>
     ${pfad.length > 1 || (pfad.length && monat) ? h`<div class="pfad" aria-label="Gewählte Zusammenhänge">${pfad.map(k => h`<a class="marke-weg" href="${mit({ p: pfad.filter(x => x !== k).join(','), n: '' })}" aria-label="${kName(k)} entfernen">${kName(k)}${i('zu')}</a>`)}</div>` : ''}
     ${m ? raumInfo(m, drin) : ''}
-    ${S.traeume.size ? h`<div class="segment mt" role="group" aria-label="Regal beschriften nach">${[['z', 'Zusammenhang'], ['zeit', 'Zeit'], ['liste', 'Liste']].map(([k, v]) => h`<button data-tu="weg" data-ziel="${mit({ o: k, f: '', n: '', z: '' })}" aria-pressed="${o === k}">${v}</button>`)}</div>` : ''}
-    ${filter}${stuecke.length ? h`<div class="${o === 'liste' ? 'zeilen mt' : 'regal'}" ${o === 'liste' ? roh(`data-kontext="${kontext(drin)}"`) : ''}>${stuecke}</div>` : h`<p class="klein mt">${S.traeume.size ? 'Auf diesem Brett steht noch nichts.' : 'Hier stehen bald deine Träume. Jedes bestätigte Motiv wird zur Beschriftung eines Bretts.'}</p>`}
+    ${alle().length ? h`<div class="segment mt" role="group" aria-label="Regal beschriften nach">${[['z', 'Zusammenhang'], ['zeit', 'Zeit'], ['liste', 'Liste']].map(([k, v]) => h`<button data-tu="weg" data-ziel="${mit({ o: k, f: '', n: '', z: '' })}" aria-pressed="${o === k}">${v}</button>`)}</div>` : ''}
+    ${filter}${stuecke.length ? h`<div class="${o === 'liste' ? 'zeilen mt' : 'regal'}" ${o === 'liste' ? roh(`data-kontext="${kontext(drin)}"`) : ''}>${stuecke}</div>` : h`<p class="klein mt">${alle().length ? 'Auf diesem Brett steht noch nichts.' : 'Hier stehen bald deine Träume. Jedes bestätigte Motiv wird zur Beschriftung eines Bretts.'}</p>`}
     ${mehrDa > 0 ? h`<p class="mt"><button class="knopf leise" data-tu="mehrzeigen" data-ziel="${mit({ n: bis + 15 })}">Weitere anzeigen (${mehrDa.toLocaleString('de-DE')})</button></p>` : ''}`;
 }
 function raumInfo(m, drin) {
@@ -205,7 +211,7 @@ const kontexte = new Map();
 let lese = null, auswahlIds = null, leisteAn = true;
 const kontext = (l, k = 'k' + kontexte.size) => { kontexte.set(k, l); return k; };
 function buchSeite([id]) {
-  const da = x => S.traeume.has(x); let ids = auswahlIds?.includes(id) ? auswahlIds : null;
+  const da = x => !!traum(x); let ids = auswahlIds?.includes(id) ? auswahlIds : null;
   if (!ids) { if (!da(id)) return palast(); ids = auswahlIds = alle().map(t => t.id); }
   if (!da(id)) { const k = ids.indexOf(id); id = ids.slice(k + 1).find(da) || ids.slice(0, k).findLast(da); if (!id) return palast(); history.replaceState(history.state, '', '#/traum/' + id); jetzt = location.hash; }
   ids = auswahlIds = ids.filter(da);
@@ -224,13 +230,13 @@ function buchSeite([id]) {
 }
 function zeigeLeiste(an) { leisteAn = an; $('#buch')?.classList.toggle('ohneleiste', !an); }
 function buchStand(ansage) {
-  const t = S.traeume.get(lese.id); if (!t) return zeige(0);
+  const t = traum(lese.id); if (!t) return zeige(0);
   $('#buch-vor').disabled = !lese.k; $('#buch-nach').disabled = lese.k === lese.anzahl - 1;
   const n = R.vorschlaege(t, funde(t), S.motive).length; $('#buch-details').textContent = n ? `Details (${n})` : 'Details';
   if (ansage) $('#buch-stand').textContent = `${titel(t)}, ${lese.k + 1} von ${lese.anzahl}`;
 }
 function traumSeite([id]) {
-  const t = S.traeume.get(id); if (!t) return palast();
+  const t = traum(id); if (!t) return palast();
   const f = funde(t), fest = new Set(R.bestaetigt(t)), vor = R.vorschlaege(t, f, S.motive), offen = new Map(vor.map(x => [x.id, x]));
   let pos = 0; const text = [];
   for (const x of f) {
@@ -252,7 +258,7 @@ function traumSeite([id]) {
     ${woerter.length ? h`<details class="mehr mt" ${fest.size ? '' : roh('open')}><summary>Wörter aus diesem Traum aufnehmen${i('runter')}</summary><div class="reihe" style="padding-bottom:14px">${woerter.map(w => h`<button class="chip" data-tu="motivneu" data-t="${t.id}" data-wort="${w}">${w}</button>`)}</div></details>` : ''}
     ${nah.length ? h`<h2>Von hier aus weiter</h2><div class="zeilen">${nah.map(x => h`<a class="zeile" href="#/traum/${x.t.id}"><span>${x.gemeinsam.map(kName).join(' + ')}<small>${datumKurz(datum(x.t))}. ${anfang(x.t.text, 80)}</small></span>${i('weiter')}</a>`)}</div>` : ''}
     ${t.deutung ? h`<h2>Deutung</h2><p class="klein" style="white-space:pre-wrap">${t.deutung}</p>` : ''}
-    <div class="reihe mt" style="margin-top:32px"><button class="knopf" data-tu="lesen" data-t="${t.id}">Im Buch lesen</button><button class="knopf leise" data-tu="gpt" data-t="${t.id}">Für ChatGPT kopieren</button><button class="knopf leise" data-tu="deutung" data-t="${t.id}">${t.deutung ? 'Deutung ändern' : 'Deutung einfügen'}</button></div>`;
+    <div class="reihe mt" style="margin-top:32px"><button class="knopf" data-tu="lesen" data-t="${t.id}">Im Buch lesen</button><button class="knopf leise" data-tu="gpt" data-t="${t.id}">Für ChatGPT kopieren</button><button class="knopf leise" data-tu="deutung" data-t="${t.id}">${t.deutung ? 'Deutung ändern' : 'Deutung einfügen'}</button><button class="knopf leise" data-tu="umzug" data-t="${t.id}">${t.privat ? 'Zurück ins Regal' : 'In den verborgenen Raum'}</button></div>`;
 }
 const FUELL = new Set('ich dann der die das ein eine mein meine mehr alles überall und aber wir mir mich als wie was wo wer wenn weil neben unter über beim nur'.split(' '));
 const prueffall = (t, f, mitDatum) => h`<div class="prueffall"><span class="klein">${S.motive.get(f.id).name}${mitDatum ? h`, <a href="#/traum/${t.id}" style="text-decoration:underline">${datumKurz(datum(t))}</a>` : ''}${f.unsicher ? h` · <span class="blau">unsicher, bitte genau lesen</span>` : ''}</span><q>${ausschnitt(t.text, f.von, f.bis)}</q><div class="zwei"><button class="knopf leise" data-tu="pruefe" data-t="${t.id}" data-m="${f.id}" data-ja="1">Bestätigen</button><button class="knopf leise" data-tu="pruefe" data-t="${t.id}" data-m="${f.id}">Verwerfen</button></div></div>`;
@@ -260,18 +266,42 @@ const mitLink = (t, f, status) => ({ ...t, links: [...t.links.filter(l => l.moti
 
 function pruefen(_, q) {
   const nur = q.get('m'), l = offene().filter(x => !nur || x.f.id === nur), klar = l.filter(x => !x.f.unsicher);
-  return h`${kopf()}<h1 tabindex="-1">${nur && S.motive.has(nur) ? S.motive.get(nur).name + ' prüfen' : 'Fundstellen prüfen'}</h1><p class="klein" style="margin-top:8px">${l.length ? zahl(l.length, 'Stelle', 'Stellen') + (l.length - klar.length ? `, davon ${l.length - klar.length} unsicher. Unsichere bestätigst du immer einzeln.` : '') : 'Alles geprüft.'}</p>
+  return h`${kopf()}<h1 tabindex="-1">${nur && motiv(nur) ? S.motive.get(nur).name + ' prüfen' : 'Fundstellen prüfen'}</h1><p class="klein" style="margin-top:8px">${l.length ? zahl(l.length, 'Stelle', 'Stellen') + (l.length - klar.length ? `, davon ${l.length - klar.length} unsicher. Unsichere bestätigst du immer einzeln.` : '') : 'Alles geprüft.'}</p>
     ${klar.length > 1 ? h`<button class="knopf mt" data-tu="alleklar" data-m="${nur || ''}">${klar.length} eindeutige bestätigen</button>` : ''}
     <div class="mt">${l.slice(0, 30).map(x => prueffall(x.t, x.f, true))}</div>${l.length > 30 ? h`<p class="klein">Die nächsten Stellen rücken nach, sobald du hier entschieden hast.</p>` : ''}`;
 }
 
+/* ---------- Verborgener Raum ---------- */
+// Tür: Überschrift im Palast gedrückt halten, dann Passwort. Nichts in der normalen Ansicht weist auf den Inhalt hin.
+const RAUM_FRIST = 6e4; // so lange darf die App im Hintergrund sein, bevor der Raum zugeht
+function raumFrage() {
+  if (S.demo) return raumWechsel(true);
+  oeffneBlatt(h`<h2 id="blatt-titel">Verborgener Raum</h2><form id="raumform" class="stapel"><p class="klein">Öffnet sich nur mit dem Passwort deines Palasts.</p><input class="feld" type="password" id="raumpw" autocomplete="current-password" placeholder="Passwort" aria-label="Passwort" required><p class="fehlertext" id="fehler" role="alert"></p><div class="zwei"><button type="button" class="knopf leise" data-tu="blattzu">Abbrechen</button><button class="knopf">Öffnen</button></div></form>`);
+}
+function raumWechsel(an) {
+  if (!S || S.raum === an) return;
+  if (ed) schliesseEntwurf();
+  S.raum = an; frisch(); rollstand.clear(); auswahlIds = null; sf = leereSuche(); im = null; geh('#/', true); rollstand.clear();
+}
+const umgezogen = t => { melde(t.privat ? 'Liegt jetzt im verborgenen Raum' : 'Steht jetzt wieder im Regal'); if (t.privat) raumHinweis(); };
+function raumHinweis() {
+  if (merke.lies('raumhinweis') || S.raum) return; merke.setze('raumhinweis', '1');
+  oeffneBlatt(h`<h2 id="blatt-titel">So kommst du hinein</h2><p>Halte im Palast die Überschrift „Gedankenpalast“ kurz gedrückt und gib dein Passwort ein. Dieser Hinweis erscheint nur einmal.</p><button class="knopf mt" data-tu="blattzu">Verstanden</button>`);
+}
+let halten = null;
+const lassLos = () => { clearTimeout(halten?.t); halten = null; };
+document.addEventListener('pointerdown', ev => { lassLos(); if (S && !S.raum && !ev.button && ev.target.closest('#palasttitel')) halten = { x: ev.clientX, y: ev.clientY, t: setTimeout(() => { halten = null; if (S && !blatt.open) raumFrage(); }, 650) }; });
+document.addEventListener('pointermove', ev => { if (halten && Math.hypot(ev.clientX - halten.x, ev.clientY - halten.y) > 12) lassLos(); });
+for (const n of ['pointerup', 'pointercancel']) document.addEventListener(n, lassLos);
+document.addEventListener('contextmenu', ev => { if (ev.target.closest('#palasttitel')) ev.preventDefault(); });
+
 /* ---------- Editor ---------- */
 let ed = null; // { t, nacht, neu, timer, alterText }
 function editor([id], q) {
-  const alt = id && S.traeume.get(id);
+  const alt = id && traum(id);
   if (id && !alt) return palast();
   const heute = q.get('nacht') || R.nachtDatum();
-  const t = alt ? { ...alt } : { id: K.neueId(), art: 'traum', nacht: null, titel: '', text: '', zeit: new Date().toISOString(), geaendert: null, klarheit: null, luzid: 'unklar', kontrolle: null, gefuehle: [], notiz: '', deutung: '', links: [] };
+  const t = alt ? { ...alt } : { id: K.neueId(), art: 'traum', nacht: null, titel: '', text: '', zeit: new Date().toISOString(), geaendert: null, klarheit: null, luzid: 'unklar', kontrolle: null, gefuehle: [], notiz: '', deutung: '', links: [], ...(S.raum && { privat: true }) };
   ed = { t, datum: alt ? datum(alt) : heute, neu: !alt, alterText: t.text };
   setze(h`<div class="editorkopf"><button class="textlink" data-tu="fertig">Fertig</button><span id="status" role="status">${alt ? 'Gespeichert' : S.demo ? 'Beispiel, wird nicht gespeichert' : 'Bereit'}</span></div>
     <h1 class="sr" tabindex="-1">Traum festhalten</h1><textarea id="text" aria-label="Traum" placeholder="Drei Stichwörter genügen." autocapitalize="sentences">${t.text}</textarea>
@@ -283,6 +313,7 @@ function editor([id], q) {
       <div class="frage"><label for="f-datum">Morgen des Aufwachens</label><input class="feld" type="date" id="f-datum" data-feld="datum" value="${ed.datum}"></div>
       <div class="frage"><label for="f-titel">Titel, wenn du magst</label><input class="feld" id="f-titel" data-feld="titel" value="${t.titel}" autocomplete="off"></div>
       <div class="frage"><label for="f-notiz">Notiz</label><textarea class="feld" id="f-notiz" data-feld="notiz">${t.notiz}</textarea></div>
+      <div class="schalterzeile frage"><span>Nur im verborgenen Raum<small class="klein">Verschwindet aus Regal, Suche und Mustern</small></span><button type="button" class="schalter" role="switch" data-tu="privat" aria-checked="${!!t.privat}" aria-label="Nur im verborgenen Raum"></button></div>
       <div class="reihe"><button class="knopf leise" data-tu="weiterer">Weiterer Traum dieser Nacht</button><a class="knopf leise" id="zur-nacht" href="#/nacht/${ed.datum}">Technik eintragen</a>${alt ? h`<button class="knopf fehler" data-tu="traumweg" data-t="${t.id}">Traum löschen</button>` : ''}</div></details>`);
   passeAn(); return null;
 }
@@ -298,7 +329,7 @@ async function sichereEntwurf(e = ed, ende) {
   if (!n || n.datum !== e.datum) { n = e.nachtObj = neueNacht(e.datum); }
   if (!S.naechte.has(n.id) || n.ohne) { n = e.nachtObj = { ...n, ohne: false }; mit.push(n); }
   e.t = { ...e.t, nacht: n.id, geaendert: !e.neu && e.t.text !== e.alterText ? new Date().toISOString() : e.t.geaendert };
-  if (ende) e.t.links = R.pflegeLinks(e.t, funde(e.t), tokens(e.t));
+  if (ende) e.t.links = pflege(e.t);
   const stand = e.t;
   if (e.neu && !e.angelegt) { e.angelegt = true; if (ed === e) { history.replaceState(null, '', '#/schreiben/' + e.t.id); jetzt = location.hash; } }
   try { await sichere([...mit, stand]); if (ed === e && e.t === stand && !e.timer) status(S?.demo ? 'Beispiel, wird nicht gespeichert' : 'Gespeichert ' + uhr(Date.now())); }
@@ -320,7 +351,7 @@ function nachtSeite([d]) {
 
 /* ---------- Motive ---------- */
 function motivSeite([id]) {
-  const m = S.motive.get(id); if (!m) return palast();
+  const m = motiv(id); if (!m) return palast();
   const unter = R.kinder(id, S.motive), andere = motivListe().sort((a, b) => a.name.localeCompare(b.name, 'de'));
   return h`${kopf(regalLink(['m:' + id]))}<h1 tabindex="-1">${m.name}</h1><form id="motivform" data-id="${id}" class="mt">
     <div class="frage"><label for="m-name">Name auf dem Schild</label><input class="feld" id="m-name" value="${m.name}" required autocomplete="off"></div>
@@ -342,13 +373,13 @@ function motivDialog(tid, wort) {
     <div class="zwei"><button type="button" class="knopf leise" data-tu="blattzu">Abbrechen</button><button class="knopf">Aufnehmen</button></div></form>`);
 }
 async function nimmAuf(form) {
-  const tid = form.dataset.t, wort = form.dataset.wort, name = $('#neu-name').value.trim(), t = S.traeume.get(tid), zu = $('#neu-zu')?.value;
+  const tid = form.dataset.t, wort = form.dataset.wort, name = $('#neu-name').value.trim(), t = traum(tid), zu = $('#neu-zu')?.value;
   if (!R.zerlege(name).length) return melde('Der Name braucht mindestens ein Wort.');
   const nun = new Date().toISOString(), gleich = [...S.motive.values()].find(m => [m.name, ...m.varianten].some(v => R.wort(v) === R.wort(name)));
   let m = S.motive.get(zu) || gleich, neu = false;
   if (m) { if (wort && ![m.name, ...m.varianten].some(v => R.wort(v) === R.wort(wort))) { m = { ...m, varianten: [...m.varianten, wort], seit: nun, rueckwirkend: false }; neu = true; } }
   else {
-    const typ = gewaehlt(form, 'typ'), benutzt = new Set(motivListe('ort').map(x => x.bild)), frei = TUEREN.findIndex((_, k) => !benutzt.has(k)), alle = motivListe();
+    const typ = gewaehlt(form, 'typ'), benutzt = new Set(motivListe('ort').map(x => x.bild)), frei = TUEREN.findIndex((_, k) => !benutzt.has(k)), alle = [...S.motive.values()];
     m = { id: K.neueId(), art: 'motiv', typ, name, varianten: [], ober: null, bild: frei < 0 ? alle.length % TUEREN.length : frei, zeichen: '', favorit: false, pos: alle.reduce((a, x) => Math.max(a, x.pos), -1) + 1, seit: nun, rueckwirkend: false }; neu = true;
   }
   const objekte = [m];
@@ -402,7 +433,8 @@ function sternDetail(id, l, einzeln, paare, zeitText, ober) {
 }
 
 /* ---------- Suche ---------- */
-let sf = { q: '', z: 'alles', person: '', ort: '', technik: '', luzid: '', n: 30 };
+const leereSuche = () => ({ q: '', z: 'alles', person: '', ort: '', technik: '', luzid: '', n: 30 });
+let sf = leereSuche();
 function suche() {
   const opt = (typ, name) => h`<label class="klein">${name}<select class="feld" data-filter="${typ}" style="margin-top:6px"><option value="">Alle</option>${(typ === 'technik' ? TECHNIKEN.map(x => [x, x]) : typ === 'luzid' ? Object.entries(LUZID) : typ === 'z' ? [] : motivListe(typ).map(m => [m.id, m.name])).map(([k, v]) => h`<option value="${k}" ${sf[typ] === k ? roh('selected') : ''}>${v}</option>`)}</select></label>`;
   const aktiv = ['person', 'ort', 'technik', 'luzid'].filter(k => sf[k]).length + (sf.z !== 'alles');
@@ -412,7 +444,7 @@ function suche() {
 function sucheTreffer() {
   const ziel = $('#treffer'); if (!ziel || !S) return;
   const aktiv = sf.person || sf.ort || sf.technik || sf.luzid || sf.z !== 'alles';
-  if (!sf.q.trim() && !aktiv) { ziel.innerHTML = teil(h`<p class="klein">Gesucht wird in ${traeumeText(S.traeume.size)}, nur auf diesem Gerät.</p>`); return; }
+  if (!sf.q.trim() && !aktiv) { ziel.innerHTML = teil(h`<p class="klein">Gesucht wird in ${traeumeText(alle().length)}, nur auf diesem Gerät.</p>`); return; }
   const basis = imZeitraum(sf.z).filter(t => (!sf.person || merk(t).has('m:' + sf.person)) && (!sf.ort || merk(t).has('m:' + sf.ort)) && (!sf.luzid || t.luzid === sf.luzid) && (!sf.technik || S.naechte.get(t.nacht)?.versuche.some(v => v.technik === sf.technik)));
   const such = weit => { const f = R.suchfunktion(sf.q, weit); return basis.map(t => ({ t, s: f(tokens(t)) || (t.titel && f(R.zerlege(t.titel)) ? [] : null) })).filter(x => x.s); };
   let l = such(sf.weit); const mehr = sf.q.trim() && !sf.weit ? such(true).length - l.length : 0;
@@ -501,7 +533,7 @@ function abgleichSeite() {
 
 /* ---------- Einstellungen und Sicherung ---------- */
 const SPERRE = { 0: 'Sofort', 1: '1 Min', 5: '5 Min', 15: '15 Min' };
-const sicherungFaellig = () => !S.demo && S.traeume.size > 2 && +merke.lies('geaendert', 0) > +merke.lies('sicherung', 0) && Date.now() - merke.lies('sicherung', 0) > 7 * 864e5;
+const sicherungFaellig = () => !S.demo && !S.raum && S.traeume.size > 2 && +merke.lies('geaendert', 0) > +merke.lies('sicherung', 0) && Date.now() - merke.lies('sicherung', 0) > 7 * 864e5;
 function mehr() {
   const s = +merke.lies('sicherung', 0);
   navigator.storage?.persisted?.().then(p => { const e = $('#dauerhaft'); if (e) e.textContent = p ? 'Der Browser hat dauerhaften Speicher zugesagt.' : 'Der Browser hat keinen dauerhaften Speicher zugesagt. Lege die App auf den Homebildschirm und sichere regelmäßig.'; });
@@ -535,14 +567,18 @@ function importSeite() {
 function importVorschau(text, mdy = null) {
   const ziel = $('#im-vorschau');
   try { im = { text, r: I.lies(text, mdy) }; } catch (x) { im = null; ziel.innerHTML = teil(h`<p class="fehlertext">${x.message}</p>`); return; }
-  const { r } = im, da = new Map(alle().map(t => [I.fingerabdruck(datum(t), t.text), t])), name = n => [...S.motive.values()].find(m => R.wort(m.name) === R.wort(n))?.id; im.neu = []; im.doppelt = 0; im.mehr = [];
-  for (const t of r.traeume) { const f = I.fingerabdruck(t.datum, t.text); if (t.links) t.gefuehle = t.gefuehle.filter(g => GEFUEHLE.includes(g)); if (t.datum && da.has(f)) { const alt = da.get(f); if (r.motive && alt && I.ergaenze(alt, t, name)) im.mehr.push([alt.id, t]); else im.doppelt++; } else { da.set(f, null); im.neu.push(t); } }
+  const { r } = im, da = new Map([...S.traeume.values()].map(t => [I.fingerabdruck(datum(t), t.text), t])), geteilt = new Set([...S.traeume.values()].map(t => t.aus).filter(Boolean)), name = n => [...S.motive.values()].find(m => R.wort(m.name) === R.wort(n))?.id; im.neu = []; im.doppelt = 0; im.mehr = []; im.umbau = []; im.fremd = 0;
+  for (const t of r.traeume) { const f = I.fingerabdruck(t.datum, t.text);
+    if (geteilt.has(I.kurz(f))) { im.doppelt++; continue; }
+    if (t.teile) { const alt = da.get(f); if (alt?.text.trim() === t.text.trim() && !(t.teile.length === 1 && alt.privat)) im.umbau.push([alt.id, t]); else if (alt?.privat) im.doppelt++; else im.fremd++; continue; }
+    if (t.links) t.gefuehle = t.gefuehle.filter(g => GEFUEHLE.includes(g)); if (t.datum && da.has(f)) { const alt = da.get(f); if (r.motive && alt && I.ergaenze(alt, t, name)) im.mehr.push([alt.id, t]); else im.doppelt++; } else { da.set(f, null); im.neu.push(t); } }
   const n = im.neu, d = n.filter(t => t.datum).map(t => t.datum).sort(), ohne = n.length - d.length;
-  const hinweise = [r.motive?.length && `Mit ${zahl(r.motive.length, 'Motiv', 'Motiven')} schon verknüpft.`, im.mehr.length && `${zahl(im.mehr.length, 'vorhandener Traum bekommt', 'vorhandene Träume bekommen')} fehlende Motive, Gefühle und Angaben dazu. Deine Texte und eigenen Angaben bleiben.`, im.doppelt && `${zahl(im.doppelt, 'Traum ist', 'Träume sind')} schon da und ${im.doppelt === 1 ? 'wird' : 'werden'} übersprungen.`, r.leer && `${zahl(r.leer, 'Eintrag', 'Einträge')} ohne Text ${r.leer === 1 ? 'fehlt' : 'fehlen'}.`, r.ignoriert.length && `Nicht übernommen: ${r.ignoriert.join(', ')}.`, r.vorspann && `Vor dem ersten Datum steht Text, der nicht übernommen wird: „${anfang(r.vorspann, 60)}“`].filter(Boolean);
-  ziel.innerHTML = teil(h`<h2>${n.length ? zahl(n.length, 'Traum', 'Träume') + ' gefunden' : im.mehr.length ? zahl(im.mehr.length, 'Traum', 'Träume') + ' ergänzen' : 'Nichts Neues gefunden'}</h2>${d.length ? h`<p class="klein">${datumKurz(d[0])} bis ${datumKurz(d.at(-1))}</p>` : ''}${hinweise.map(x => h`<p class="klein" style="margin-top:6px">${x}</p>`)}
+  const trennt = im.umbau.filter(([, t]) => t.teile.length > 1).length, ganz = im.umbau.length - trennt;
+  const hinweise = [trennt && `${zahl(trennt, 'Eintrag wird', 'Einträge werden')} aufgeteilt: Ein Teil bleibt im Regal, der andere kommt in den verborgenen Raum. Kein Wort geht verloren.`, ganz && `${zahl(ganz, 'Eintrag zieht', 'Einträge ziehen')} ganz in den verborgenen Raum.`, im.fremd && `${zahl(im.fremd, 'Eintrag wurde', 'Einträge wurden')} hier nicht so gefunden oder inzwischen geändert und ${im.fremd === 1 ? 'bleibt' : 'bleiben'}, wie ${im.fremd === 1 ? 'er ist' : 'sie sind'}.`, !im.umbau.length && r.motive?.length && `Mit ${zahl(r.motive.length, 'Motiv', 'Motiven')} schon verknüpft.`, im.mehr.length && `${zahl(im.mehr.length, 'vorhandener Traum bekommt', 'vorhandene Träume bekommen')} fehlende Motive, Gefühle und Angaben dazu. Deine Texte und eigenen Angaben bleiben.`, im.doppelt && `${zahl(im.doppelt, 'Traum ist', 'Träume sind')} schon da und ${im.doppelt === 1 ? 'wird' : 'werden'} übersprungen.`, r.leer && `${zahl(r.leer, 'Eintrag', 'Einträge')} ohne Text ${r.leer === 1 ? 'fehlt' : 'fehlen'}.`, r.ignoriert.length && `Nicht übernommen: ${r.ignoriert.join(', ')}.`, r.vorspann && `Vor dem ersten Datum steht Text, der nicht übernommen wird: „${anfang(r.vorspann, 60)}“`].filter(Boolean);
+  ziel.innerHTML = teil(h`<h2>${n.length ? zahl(n.length, 'Traum', 'Träume') + ' gefunden' : im.mehr.length ? zahl(im.mehr.length, 'Traum', 'Träume') + ' ergänzen' : im.umbau.length ? zahl(im.umbau.length, 'Traum', 'Träume') + ' ordnen' : 'Nichts Neues gefunden'}</h2>${d.length ? h`<p class="klein">${datumKurz(d[0])} bis ${datumKurz(d.at(-1))}</p>` : ''}${hinweise.map(x => h`<p class="klein" style="margin-top:6px">${x}</p>`)}
     ${r.unklar ? h`<p class="klein mt" style="margin-bottom:8px">Was bedeutet 03/04/2025 in deiner Datei?</p>${auswahl('mdy', { 0: '3. April', 1: '4. März' }, +r.mdy)}` : ''}
     ${ohne ? h`<label class="klein mt" style="display:block">${zahl(ohne, 'Traum hat', 'Träume haben')} kein Datum. Einsortieren unter<input class="feld" type="date" id="im-ersatz" value="${R.nachtDatum()}" style="margin-top:6px"></label>` : ''}
-    ${n.length ? h`<h3>So sehen ${n.length > 3 ? 'die ersten drei' : 'sie'} aus</h3><div class="zeilen">${n.slice(0, 3).map(t => h`<div class="eintrag"><span class="klein">${t.datum ? datumKurz(t.datum) : 'Ohne Datum'}${t.luzid === 'luzid' ? ' · Luzid' : ''}</span>${t.titel ? h`<strong>${t.titel}</strong>` : ''}<p>${anfang(t.text, 220)}</p></div>`)}</div>` : ''}${n.length || im.mehr.length ? h`<button class="knopf mt" data-tu="imfertig">${n.length ? zahl(n.length, 'Traum', 'Träume') + ' übernehmen' : zahl(im.mehr.length, 'Traum', 'Träume') + ' ergänzen'}</button>` : ''}`);
+    ${n.length ? h`<h3>So sehen ${n.length > 3 ? 'die ersten drei' : 'sie'} aus</h3><div class="zeilen">${n.slice(0, 3).map(t => h`<div class="eintrag"><span class="klein">${t.datum ? datumKurz(t.datum) : 'Ohne Datum'}${t.luzid === 'luzid' ? ' · Luzid' : ''}</span>${t.titel ? h`<strong>${t.titel}</strong>` : ''}<p>${anfang(t.text, 220)}</p></div>`)}</div>` : ''}${n.length || im.mehr.length || im.umbau.length ? h`<button class="knopf mt" data-tu="imfertig">${!n.length && im.umbau.length ? 'Jetzt ordnen' : n.length ? zahl(n.length, 'Traum', 'Träume') + ' übernehmen' : zahl(im.mehr.length, 'Traum', 'Träume') + ' ergänzen'}</button>` : ''}`);
   ziel.scrollIntoView({ block: 'start' });
 }
 
@@ -578,18 +614,21 @@ const A = {
     if (ed && ['luzid', 'klarheit', 'kontrolle'].includes(name)) { ed.t = { ...ed.t, [name]: name === 'klarheit' ? +v || null : v }; if (name === 'klarheit') $('#klarheit-text').textContent = KLARHEIT[+v || 0] || '1 nur ein Gefühl, 5 wie echt'; geschrieben(); }
   },
   gefuehl: e => { const g = e.dataset.wert, da = ed.t.gefuehle.includes(g); ed.t = { ...ed.t, gefuehle: da ? ed.t.gefuehle.filter(x => x !== g) : [...ed.t.gefuehle, g] }; e.setAttribute('aria-pressed', !da); geschrieben(); },
-  fertig: async () => { const e = ed; await schliesseEntwurf(); if (!S) return; if (!S.traeume.has(e.t.id)) return geh('#/', true); if ([`#/traum/${e.t.id}`, `#/details/${e.t.id}`].includes(history.state?.von)) return history.back(); geh('#/details/' + e.t.id, true); },
+  fertig: async () => { const e = ed; await schliesseEntwurf(); if (!S) return; if (!traum(e.t.id)) { geh('#/', true); if (S.traeume.has(e.t.id)) umgezogen(e.t); return; } if ([`#/traum/${e.t.id}`, `#/details/${e.t.id}`].includes(history.state?.von)) return history.back(); geh('#/details/' + e.t.id, true); },
   lesen: e => { if (history.state?.von === '#/traum/' + e.dataset.t) return history.back(); auswahlIds = null; geh('#/traum/' + e.dataset.t); },
   ausbuch: e => { if (!lese.beschaeftigt) geh(`#/${e.dataset.ziel}/${lese.id}`); },
   blaettern: e => lese.dreh(+e.dataset.r),
   papier: e => { const n = $('#buch').classList.toggle('nacht'); merke.setze('papier', n ? 'nacht' : 'tag'); e.textContent = n ? 'Tag' : 'Nacht'; },
   leseschrift: () => { const b = $('#buch'), g = ((+merke.lies('leseschrift', 0) || 0) + 1) % 3; b.classList.remove('g0', 'g1', 'g2'); b.classList.add('g' + g); merke.setze('leseschrift', g); },
   ton: e => { const an = merke.lies('ton') !== '1'; merke.setze('ton', an ? '1' : '0'); e.textContent = an ? 'Ton an' : 'Ton aus'; e.setAttribute('aria-pressed', an); },
+  privat: e => { const an = !ed.t.privat; ed.t = { ...ed.t, privat: an || undefined }; e.setAttribute('aria-checked', an); geschrieben(); },
+  umzug: async e => { const t = traum(e.dataset.t), n = { ...t, privat: !t.privat || undefined }; await sichere([n]); geh('#/regal', true); umgezogen(n); },
+  raumzu: () => raumWechsel(false),
   weiterer: async () => { const d = ed.datum; await schliesseEntwurf(); geh('#/neu?nacht=' + d, true); $('#text')?.focus(); },
   traumweg: e => frageNach('Diesen Traum löschen?', 'Text und Verknüpfungen verschwinden von diesem Gerät. Das lässt sich nicht rückgängig machen.', 'Löschen', 'traumwegja', { t: e.dataset.t }),
   traumwegja: async e => { clearTimeout(ed?.timer); ed = null; await sichere([], [e.dataset.t]); geh('#/regal', true); melde('Traum gelöscht'); },
-  loesen: async e => { const t = S.traeume.get(e.dataset.t), id = e.dataset.m, da = funde(t).some(f => f.id === id); await sichere([{ ...t, links: [...t.links.filter(l => l.motiv !== id), ...(da ? [{ motiv: id, status: 'verworfen', stelle: '' }] : [])] }]); zeige(scrollY); },
-  pruefe: async e => { const t = S.traeume.get(e.dataset.t), f = R.vorschlaege(t, funde(t), S.motive).find(x => x.id === e.dataset.m); if (!f) return; const y = scrollY; await sichere([mitLink(t, f, e.dataset.ja ? 'bestaetigt' : 'verworfen')]); zeige(y); },
+  loesen: async e => { const t = traum(e.dataset.t), id = e.dataset.m, da = funde(t).some(f => f.id === id); await sichere([{ ...t, links: [...t.links.filter(l => l.motiv !== id), ...(da ? [{ motiv: id, status: 'verworfen', stelle: '' }] : [])] }]); zeige(scrollY); },
+  pruefe: async e => { const t = traum(e.dataset.t), f = R.vorschlaege(t, funde(t), S.motive).find(x => x.id === e.dataset.m); if (!f) return; const y = scrollY; await sichere([mitLink(t, f, e.dataset.ja ? 'bestaetigt' : 'verworfen')]); zeige(y); },
   alleklar: async e => { const neu = new Map(); let n = 0; for (const { t, f } of offene()) if (!f.unsicher && (!e.dataset.m || f.id === e.dataset.m)) { neu.set(t.id, mitLink(neu.get(t.id) || t, f, 'bestaetigt')); n++; } await sichere([...neu.values()]); zeige(0); melde(zahl(n, 'Stelle', 'Stellen') + ' bestätigt'); },
   motivneu: e => motivDialog(e.dataset.t, e.dataset.wort),
   rueckwirkend: async e => { await sichere([{ ...S.motive.get(e.dataset.m), rueckwirkend: true }]); geh('#/pruefen?m=' + e.dataset.m); },
@@ -602,12 +641,12 @@ const A = {
   versuchweg: async e => { const n = [...S.naechte.values()].find(x => x.datum === e.dataset.d); await sichere([{ ...n, versuche: n.versuche.filter((_, k) => k !== +e.dataset.k) }]); zeige(scrollY); },
   ohne: async e => { const n = [...S.naechte.values()].find(x => x.datum === e.dataset.d) || neueNacht(e.dataset.d); await sichere([{ ...n, ohne: !n.ohne }]); zeige(scrollY); },
   weit: () => { sf.weit = true; sucheTreffer(); }, mehrtreffer: () => { sf.n += 50; sucheTreffer(); },
-  gpt: e => { gpt.namen = gpt.notiz = false; gptBlatt(S.traeume.get(e.dataset.t)); }, gptschalter: e => { gpt[e.dataset.k] = !gpt[e.dataset.k]; gptBlatt(S.traeume.get(e.dataset.t)); },
-  gptkopie: async e => { try { await navigator.clipboard.writeText(gptText(S.traeume.get(e.dataset.t)).text); blatt.close(); melde('Kopiert'); } catch { melde('Kopieren ging nicht. Markiere den Text in der Vorschau.'); } },
-  deutung: e => oeffneBlatt(h`<h2 id="blatt-titel">Deutung</h2><form id="deutungform" data-t="${e.dataset.t}" class="stapel"><p class="klein">Steht getrennt vom Traum und zählt bei den Motiven nicht mit.</p><textarea class="feld" id="deutungtext" aria-label="Deutung" style="min-height:180px">${S.traeume.get(e.dataset.t).deutung}</textarea><div class="zwei"><button type="button" class="knopf leise" data-tu="blattzu">Abbrechen</button><button class="knopf">Speichern</button></div></form>`),
+  gpt: e => { gpt.namen = gpt.notiz = false; gptBlatt(traum(e.dataset.t)); }, gptschalter: e => { gpt[e.dataset.k] = !gpt[e.dataset.k]; gptBlatt(traum(e.dataset.t)); },
+  gptkopie: async e => { try { await navigator.clipboard.writeText(gptText(traum(e.dataset.t)).text); blatt.close(); melde('Kopiert'); } catch { melde('Kopieren ging nicht. Markiere den Text in der Vorschau.'); } },
+  deutung: e => oeffneBlatt(h`<h2 id="blatt-titel">Deutung</h2><form id="deutungform" data-t="${e.dataset.t}" class="stapel"><p class="klein">Steht getrennt vom Traum und zählt bei den Motiven nicht mit.</p><textarea class="feld" id="deutungtext" aria-label="Deutung" style="min-height:180px">${traum(e.dataset.t).deutung}</textarea><div class="zwei"><button type="button" class="knopf leise" data-tu="blattzu">Abbrechen</button><button class="knopf">Speichern</button></div></form>`),
   imlesen: () => { const t = $('#im-text').value; if (!t.trim()) return melde('Wähle eine Datei oder füge Text ein.'); importVorschau(t); },
   imfertig: async e => {
-    if (!im?.neu.length && !im?.mehr.length) return; e.disabled = true;
+    if (!im?.neu.length && !im?.mehr.length && !im?.umbau.length) return; e.disabled = true;
     const ersatz = $('#im-ersatz')?.value || R.nachtDatum(), tage = new Map([...S.naechte.values()].map(n => [n.datum, n])), naechte = new Map(), jetztIso = new Date().toISOString(), mo = I.legeMotiveAn(im.r.motive || [], [...S.motive.values()], K.neueId, new Date(Date.now() + 1).toISOString());
     const neue = im.neu.map(t => {
       const d = t.datum || ersatz; let n = tage.get(d);
@@ -616,14 +655,16 @@ const A = {
         links: (t.links || []).map(l => ({ motiv: mo.id.get(l.motiv), status: 'bestaetigt', stelle: l.stelle, hand: !l.stelle })) };
     });
     const mehr = im.mehr.map(([id, t]) => S.traeume.has(id) && I.ergaenze(S.traeume.get(id), t, n => mo.id.get(n))).filter(Boolean);
-    try { await sichere([...mo.neu, ...naechte.values(), ...neue, ...mehr]); } catch (x) { e.disabled = false; throw x; }
-    im = null; geh(mo.id.size ? '#/regal' : '#/muster', true); melde([neue.length && zahl(neue.length, 'Traum', 'Träume') + ' übernommen', mehr.length && zahl(mehr.length, 'Traum', 'Träume') + ' ergänzt'].filter(Boolean).join(', '));
+    const umbau = im.umbau.map(([id, t]) => S.traeume.has(id) && I.baueUm(S.traeume.get(id), t, n => mo.id.get(n), datum(S.traeume.get(id)))).filter(Boolean);
+    try { await sichere([...mo.neu, ...naechte.values(), ...neue, ...mehr, ...umbau.flat()]); } catch (x) { e.disabled = false; throw x; }
+    im = null; geh(mo.id.size ? '#/regal' : '#/muster', true); melde([neue.length && zahl(neue.length, 'Traum', 'Träume') + ' übernommen', mehr.length && zahl(mehr.length, 'Traum', 'Träume') + ' ergänzt', umbau.length && zahl(umbau.length, 'Traum', 'Träume') + ' geordnet'].filter(Boolean).join(', '));
+    if (umbau.length) raumHinweis();
   },
   sichern: () => speichereDatei(),
   einspielen: async () => { const text = await waehleDatei(); if (!text) return; let s; try { s = D.liesSicherung(text); } catch (x) { return melde(x.message); } datei = s; oeffneBlatt(h`<h2 id="blatt-titel">Sicherung einspielen</h2><form id="mischen" class="stapel"><p class="klein">Fehlende Einträge kommen dazu. Was hier schon steht, bleibt unverändert.</p><input class="feld" type="password" id="mischpw" aria-label="Passwort oder Wiederherstellungscode der Sicherung" placeholder="Passwort oder Code der Sicherung" required><p class="fehlertext" id="fehler" role="alert"></p><button class="knopf">Einspielen</button></form>`); },
   passwort: () => oeffneBlatt(h`<h2 id="blatt-titel">Passwort ändern</h2><form id="pwform" class="stapel"><input class="feld" type="password" id="pwalt" autocomplete="current-password" placeholder="Bisheriges Passwort" aria-label="Bisheriges Passwort" required><input class="feld" type="password" id="pw1" autocomplete="new-password" minlength="10" placeholder="Neues Passwort, mindestens 10 Zeichen" aria-label="Neues Passwort" required><input class="feld" type="password" id="pw2" autocomplete="new-password" placeholder="Neues Passwort wiederholen" aria-label="Neues Passwort wiederholen" required><p class="klein">Ältere Sicherungen öffnest du weiter mit dem alten Passwort.${ab ? ' Andere Geräte behalten ihr Passwort, bis du es auch dort änderst. Neu verbundene Geräte brauchen das neue.' : ''}</p><p class="fehlertext" id="fehler" role="alert"></p><button class="knopf">Ändern</button></form>`),
   neuercode: () => oeffneBlatt(h`<h2 id="blatt-titel">Neuer Code</h2><form id="codeform" class="stapel"><input class="feld" type="password" id="pwalt" autocomplete="current-password" placeholder="Passwort" aria-label="Passwort" required><p class="fehlertext" id="fehler" role="alert"></p><button class="knopf">Code erzeugen</button></form>`),
-  alleswegfrage: () => frageNach('Wirklich alles löschen?', `${traeumeText(S.traeume.size)} und alle Räume verschwinden endgültig von diesem Gerät.`, 'Endgültig löschen', 'allesweg'),
+  alleswegfrage: () => frageNach('Wirklich alles löschen?', `Alle Träume und alle Räume verschwinden endgültig von diesem Gerät.`, 'Endgültig löschen', 'allesweg'),
   allesweg: async () => { ab = null; await kette; await D.leere(); merke.setze('sicherung', 0); location.hash = ''; location.reload(); },
   abjetzt: () => gleicheAb(),
   abende: async () => { ab = null; clearTimeout(abTimer); await kette; await D.abgleichWeg(); zeige(0); melde('Abgleich beendet'); },
@@ -639,6 +680,7 @@ let datei = null, neu = null;
 
 const F = {
   motivneu: nimmAuf,
+  async raumform() { const s = S; await versucheSchluessel(s.kopf, $('#raumpw').value); if (S === s) { blatt.close(); blatt.innerHTML = ''; raumWechsel(true); } },
   async motivform(f) {
     const m = S.motive.get(f.dataset.id), name = $('#m-name').value.trim(), varianten = [...new Set($('#m-var').value.split('\n').map(x => x.trim()).filter(x => R.zerlege(x).length))];
     if (!R.zerlege(name).length) return melde('Der Name braucht mindestens ein Wort.');
@@ -659,9 +701,9 @@ const F = {
     const z = leseVerbindung(), k = await G.liesKopf(z).catch(abArt); if (!k) throw new Hinweis(AB_FEHLER.leer);
     let key; try { key = await versucheSchluessel(k.kopf, $('#pw').value); } catch { throw new Hinweis('Das Passwort passt nicht zu diesem Palast.'); }
     await G.pruefeProbe(key, k).catch(abArt); await D.kopfSchreiben(k.kopf); await D.abgleichSchreiben(key, z, [], G.fachVon); navigator.storage?.persist?.();
-    await betritt(key, k.kopf); melde('Deine Träume werden geholt …'); await gleicheAb(); if (ab && !ab.fehler) melde(traeumeText(S.traeume.size) + ' geholt');
+    await betritt(key, k.kopf); melde('Deine Träume werden geholt …'); await gleicheAb(); if (ab && !ab.fehler) melde(traeumeText(alle().length) + ' geholt');
   },
-  async deutungform(f) { await sichere([{ ...S.traeume.get(f.dataset.t), deutung: $('#deutungtext').value.trim() }]); blatt.close(); zeige(scrollY); },
+  async deutungform(f) { await sichere([{ ...traum(f.dataset.t), deutung: $('#deutungtext').value.trim() }]); blatt.close(); zeige(scrollY); },
   async mischen() {
     const g = $('#mischpw').value, k = await versucheSchluessel(datei.kopf, g);
     const l = await Promise.all(datei.daten.map(s => K.entschluessle(k, s))), tage = new Map([...S.naechte.values()].map(n => [n.datum, n.id])), um = new Map(), dazu = [];
@@ -698,7 +740,7 @@ async function betritt(key, k) {
   const { objekte, kaputt } = await D.ladeAlle(key);
   neuerBestand(objekte, key, k);
   // Falls die App mitten im Bearbeiten beendet wurde: Fundstellen am aktuellen Text abgleichen
-  const krumm = [...S.traeume.values()].map(t => [t, R.pflegeLinks(t, funde(t), tokens(t))]).filter(([t, l]) => l.length !== t.links.length).map(([t, links]) => ({ ...t, links }));
+  const krumm = [...S.traeume.values()].map(t => [t, pflege(t)]).filter(([t, l]) => l.length !== t.links.length).map(([t, links]) => ({ ...t, links }));
   if (krumm.length) await sichere(krumm);
   await abLaden(key, kaputt); plane(100);
   zeige(0); if (kaputt.length) melde(ab ? `${kaputt.length} beschädigte Einträge werden neu geholt.` : `${kaputt.length} Einträge sind beschädigt und fehlen. Spiele eine Sicherung ein.`);
@@ -709,7 +751,7 @@ async function sperre() {
   try {
     if (ed) await sichereEntwurf(ed, true);
     await kette;
-    clearTimeout(ed?.timer); clearTimeout(abTimer); ab = null; lese?.zu(); lese = auswahlIds = null; kontexte.clear(); S = null; ed = null; datei = neu = im = null; sf = { q: '', z: 'alles', person: '', ort: '', technik: '', luzid: '', n: 30 }; rollstand.clear();
+    clearTimeout(ed?.timer); clearTimeout(abTimer); ab = null; lese?.zu(); lese = auswahlIds = null; kontexte.clear(); S = null; ed = null; datei = neu = im = null; sf = leereSuche(); rollstand.clear(); lassLos();
     if (blatt.open) blatt.close(); blatt.innerHTML = ''; app.innerHTML = ''; $('#meldung').textContent = '';
     await start();
   } catch { melde('Nicht gesperrt, weil der Text noch nicht gespeichert ist.'); } finally { sperrt = false; }
@@ -770,6 +812,7 @@ document.addEventListener('keydown', ev => {
 let wegSeit = 0;
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { wegSeit = Date.now(); document.documentElement.classList.add('verdeckt'); if (ed) sichereEntwurf().then(() => gleicheAb()).catch(() => {}); else gleicheAb(); if (S && !S.demo && merke.lies('sperre', '5') === '0') sperre(); return; }
+  if (S?.raum && wegSeit && Date.now() - wegSeit > RAUM_FRIST) raumWechsel(false);
   document.documentElement.classList.remove('verdeckt');
   if (S && !S.demo && wegSeit && Date.now() - wegSeit > merke.lies('sperre', '5') * 6e4) sperre(); else plane(100);
 });
