@@ -97,7 +97,7 @@ function ausschnitt(text, von, bis) {
   return h`${a ? '… ' : ''}${text.slice(a, von)}<mark>${text.slice(von, bis)}</mark>${text.slice(bis, b)}${b < text.length ? ' …' : ''}`;
 }
 const stelleVon = (t, ids) => { const f = funde(t).find(x => ids.has(x.id)); return f ? ausschnitt(t.text, f.von, f.bis) : h`${anfang(t.text, 150)}`; };
-const eintrag = (t, text, ohne) => h`<a class="eintrag" href="#/traum/${t.id}"><span class="klein">${datumKurz(datum(t))}${t.luzid === 'luzid' ? h` · <span class="blau">Luzid</span>` : ''}</span><strong>${titel(t, ohne)}</strong><p>${text || anfang(t.text, 220)}</p></a>`;
+const eintrag = (t, text, ohne) => h`<div class="eintragzeile"><a class="eintrag" href="#/traum/${t.id}"><span class="klein">${datumKurz(datum(t))}${t.luzid === 'luzid' ? h` · <span class="blau">Luzid</span>` : ''}</span><strong>${titel(t, ohne)}</strong><p>${text || anfang(t.text, 220)}</p></a><a class="nackt stift" href="#/schreiben/${t.id}?mehr=1" aria-label="${titel(t, ohne)} bearbeiten">${i('stift')}</a></div>`;
 const regalLink = (p, o) => '#/regal?' + new URLSearchParams({ ...(p.length && { p: p.join(',') }), ...(o && { o }) });
 
 /* ---------- Wege ---------- */
@@ -307,6 +307,7 @@ for (const n of ['pointerup', 'pointercancel']) document.addEventListener(n, las
 document.addEventListener('contextmenu', ev => { if (ev.target.closest('#palasttitel')) ev.preventDefault(); });
 
 /* ---------- Editor ---------- */
+const vonListe = () => /^#\/(?!$|neu|schreiben)/.test(history.state?.von || '');
 let ed = null; // { t, nacht, neu, timer, alterText }
 function editor([id], q) {
   const alt = id && traum(id);
@@ -629,7 +630,8 @@ const A = {
   },
   gefuehl: e => { const g = e.dataset.wert, da = ed.t.gefuehle.includes(g); ed.t = { ...ed.t, gefuehle: da ? ed.t.gefuehle.filter(x => x !== g) : [...ed.t.gefuehle, g] }; e.setAttribute('aria-pressed', !da); geschrieben(); },
   speichern: async () => { const e = ed; await schliesseEntwurf(); if (!S) return; geh('#/', true); if (S.traeume.has(e.t.id) && !traum(e.t.id)) umgezogen(e.t); },
-  fertig: async () => { const e = ed; await schliesseEntwurf(); if (!S) return; if (!traum(e.t.id)) { geh('#/', true); if (S.traeume.has(e.t.id)) umgezogen(e.t); return; } if ([`#/traum/${e.t.id}`, `#/details/${e.t.id}`].includes(history.state?.von)) return history.back(); geh('#/details/' + e.t.id, true); },
+  // Zurück dorthin, wo das Bearbeiten begann. Von der Startseite und nach einem neuen Traum geht es zu den Details, dort warten die Fundstellen.
+  fertig: async () => { const e = ed; await schliesseEntwurf(); if (!S) return; if (!traum(e.t.id)) { geh('#/', true); if (S.traeume.has(e.t.id)) umgezogen(e.t); return; } if (vonListe()) return history.back(); geh('#/details/' + e.t.id, true); },
   lesen: e => { if (history.state?.von === '#/traum/' + e.dataset.t) return history.back(); auswahlIds = null; geh('#/traum/' + e.dataset.t); },
   ausbuch: e => { if (!lese.beschaeftigt) geh(`#/${e.dataset.ziel}/${lese.id}`); },
   blaettern: e => lese.dreh(+e.dataset.r),
@@ -643,7 +645,7 @@ const A = {
   raumpwweg: async () => { await sichere([{ id: 'raum', art: 'raum', schloss: null }]); zeige(scrollY); melde('Es gilt wieder das Palastpasswort'); },
   weiterer: async () => { const d = ed.datum; await schliesseEntwurf(); geh('#/neu?nacht=' + d, true); $('#text')?.focus(); },
   traumweg: e => frageNach('Diesen Traum löschen?', 'Text und Verknüpfungen verschwinden von diesem Gerät. Das lässt sich nicht rückgängig machen.', 'Löschen', 'traumwegja', { t: e.dataset.t }),
-  traumwegja: async e => { clearTimeout(ed?.timer); ed = null; await sichere([], [e.dataset.t]); geh('#/regal', true); melde('Traum gelöscht'); },
+  traumwegja: async e => { clearTimeout(ed?.timer); ed = null; await sichere([], [e.dataset.t]); vonListe() && !history.state.von.includes(e.dataset.t) ? history.back() : geh('#/regal', true); melde('Traum gelöscht'); },
   loesen: async e => { const t = traum(e.dataset.t), id = e.dataset.m, da = funde(t).some(f => f.id === id); await sichere([bleibtDrin({ ...t, links: [...t.links.filter(l => l.motiv !== id), ...(da ? [{ motiv: id, status: 'verworfen', stelle: '' }] : [])] })]); zeige(scrollY); },
   pruefe: async e => { const t = traum(e.dataset.t), f = R.vorschlaege(t, funde(t), S.motive).find(x => x.id === e.dataset.m); if (!f) return; const y = scrollY; await sichere([mitLink(t, f, e.dataset.ja ? 'bestaetigt' : 'verworfen')]); zeige(y); },
   alleklar: async e => { const neu = new Map(); let n = 0; for (const { t, f } of offene()) if (!f.unsicher && (!e.dataset.m || f.id === e.dataset.m)) { neu.set(t.id, mitLink(neu.get(t.id) || t, f, 'bestaetigt')); n++; } await sichere([...neu.values()]); zeige(0); melde(zahl(n, 'Stelle', 'Stellen') + ' bestätigt'); },

@@ -75,6 +75,7 @@ button { font: inherit; color: inherit; } a { text-decoration: none; }
 div.brett { cursor: default; } .fach { content-visibility: auto; contain-intrinsic-size: auto 232px; }
 
 /* Träume */
+.eintragzeile { display: flex; align-items: flex-start; border-top: 1px solid var(--y-linie); } .eintragzeile .eintrag { flex: 1; min-width: 0; border-top: 0; } .stift { flex: none; margin: 8px -12px 0 6px; } .stift .ico { width: 20px; height: 20px; } .stift:hover { color: var(--y-champagner); }
 .eintrag { display: block; padding: 16px 0; border-top: 1px solid var(--y-linie); transition: color .15s; } .eintrag:hover strong { color: var(--y-champagner); }
 .eintrag strong { display: block; font: 500 1.3rem/1.2 var(--y-schrift-gross); margin: 2px 0 4px; } .eintrag p { color: var(--y-text-2); font-size: .95rem; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; } .eintrag mark { color: var(--y-champagner); background: none; }
 .traumtext { font-size: 1.16rem; line-height: 1.62; white-space: pre-wrap; overflow-wrap: break-word; margin: 22px 0 0; max-width: 36em; }
