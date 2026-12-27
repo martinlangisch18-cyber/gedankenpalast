@@ -28,10 +28,10 @@ let meldungTimer;
 function melde(text) { const m = $('#meldung'); m.textContent = text; m.classList.add('da'); clearTimeout(meldungTimer); meldungTimer = setTimeout(() => m.classList.remove('da'), 3200); }
 
 const TYPEN = { ort: ['Ort', 'Orte'], person: ['Person', 'Personen'], handlung: ['Handlung', 'Handlungen'], symbol: ['Symbol', 'Symbole'] };
-const LUZID = { unklar: 'Unklar', nicht: 'Nicht luzid', verdacht: 'Traumverdacht', luzid: 'Luzid' };
+const LUZID = { luzid: 'Luzid', nicht: 'Nicht luzid', verschwommen: 'Verschwommen', verdacht: 'Traumverdacht' }; // 'unklar' heißt: noch keine Angabe
 const KONTROLLE = { keine: 'Keine', etwas: 'Etwas', viel: 'Viel' };
 const KLARHEIT = ['', 'Nur ein Gefühl', 'Bruchstücke', 'Teilweise', 'Klar', 'Wie echt'];
-const GEFUEHLE = ['Freude', 'Staunen', 'Ruhe', 'Stärke', 'Macht', 'Sehnsucht', 'Angst', 'Trauer', 'Wut', 'Neid', 'Scham', 'Kraftlosigkeit'];
+const GEFUEHLE = ['Freude', 'Spaß', 'Staunen', 'Ruhe', 'Stärke', 'Macht', 'Sehnsucht', 'Angst', 'Trauer', 'Wut', 'Neid', 'Scham', 'Kraftlosigkeit'];
 const TECHNIKEN = ['WILD', 'MILD', 'WBTB'];
 const LEDER = ['#5a2a26', '#25375c', '#2f4a3c', '#6b4a2b', '#4a3158', '#1f4b55', '#6a5a3a', '#4b2f3a'];
 
@@ -140,8 +140,9 @@ function palast() {
   const paare = [...z.paare].filter(p => p[1] > 1).sort((a, b) => b[1] - a[1]).slice(0, 2);
   const zeichen = abend.length ? h`<h2>Für heute Abend</h2><div class="stapel">${abend.map(m => h`<a href="${regalLink(['m:' + m.id])}"><p class="zeichen">${m.zeichen}</p><p class="klein">${m.name}</p></a>`)}</div>` : '';
   const alleOrte = orte.slice(0, 9);
-  return h`<header class="saal"><img src="img/saal.webp" alt="" width="1440" height="1800"><div class="oben"><button class="nackt" data-tu="sperren" aria-label="Sperren">${i('schloss')}</button><a class="nackt" href="#/mehr" aria-label="Einstellungen und Sicherung">${i('mehr')}</a></div>
+  return h`<header class="saal ${alle().length ? 'voll' : ''}"><img src="img/saal.webp" alt="" width="1440" height="1800"><div class="oben"><button class="nackt" data-tu="sperren" aria-label="Sperren">${i('schloss')}</button><a class="nackt" href="#/mehr" aria-label="Einstellungen und Sicherung">${i('mehr')}</a></div>
     <h1 tabindex="-1" ${S.raum ? '' : roh('id="palasttitel"')}>${S.raum ? 'Verborgener Raum' : 'Gedankenpalast'}</h1><p class="unter klein">${alle().length ? traeumeText(alle().length) + (S.raum ? ', nur hier sichtbar' : ' im Regal') : 'Noch sind die Regale leer.'}</p><button class="knopf aufnahme" data-tu="neu">Traum festhalten</button></header>
+    ${alle().length ? h`<div class="regal neueste">${brett('Neueste', alle(), '#/regal?o=zeit', [], 12, true)}</div>${alle().slice(0, 12).some(unfertig) ? h`<p class="klein federhinweis">${i('feder')}Noch nicht fertig, öffnet sich direkt zum Weiterschreiben</p>` : ''}` : ''}
     ${offen ? h`<a class="zeile" href="#/pruefen"><span>${zahl(offen, 'Fundstelle wartet', 'Fundstellen warten')}<small>Bestätigen, dann wandern die Träume in ihre Regale</small></span>${i('weiter')}</a>` : ''}
     ${ab?.fehler && !AB_STILL.includes(ab.fehler) ? h`<a class="zeile" href="#/abgleich"><span>Der Abgleich braucht dich<small>${abStatus()}</small></span>${i('weiter')}</a>` : ''}
     ${sicherungFaellig() ? h`<a class="zeile" href="#/mehr"><span>Sicherung anlegen<small>${ab ? 'Der Abgleich ersetzt keine Sicherung' : 'Deine Träume liegen nur auf diesem Gerät'}</small></span>${i('weiter')}</a>` : ''}
@@ -157,14 +158,17 @@ function palast() {
 const mitKindern = (id, l = alle()) => l.filter(t => merk(t).has('m:' + id));
 
 /* ---------- Regal ---------- */
-function buch(t, ohne) {
+const fehltNoch = t => [!t.klarheit && 'Klarheit', !t.gefuehle.length && 'Gefühle', t.luzid === 'unklar' && 'Luzidität'].filter(Boolean);
+// Selbst geschriebene Träume der letzten Woche, bei denen noch Angaben fehlen. Ihr Buch führt auf der Startseite direkt in den Editor.
+const unfertig = t => !t.importiert && datum(t) >= R.tag(new Date(Date.now() - 7 * 864e5)) && fehltNoch(t).length > 0;
+function buch(t, ohne, direkt) {
   const ort = R.bestaetigt(t).map(id => S.motive.get(id)).find(m => m?.typ === 'ort'), d = datum(t);
   const b = 44 + Math.min(18, Math.round(t.text.length / 45)), hoch = 122 + (parseInt(t.id.replace(/\D/g, '').slice(-3) || 0) * 7) % 34;
-  return h`<a class="buch ${t.luzid === 'luzid' ? 'luzid' : ''}" href="#/traum/${t.id}" style="--b:${b}px;--h:${hoch}px;${ort ? `--leder:${LEDER[ort.pos % LEDER.length]}` : ''}" aria-label="${titel(t, ohne)}, ${datumKurz(d)}${t.luzid === 'luzid' ? ', luzid' : ''}"><i>${titel(t, ohne)}</i><small>${d.slice(8)}.${d.slice(5, 7)}.<br>${d.slice(0, 4)}</small></a>`;
+  return h`<a class="buch ${t.luzid === 'luzid' ? 'luzid' : ''}" href="${direkt && unfertig(t) ? `#/schreiben/${t.id}?mehr=1` : '#/traum/' + t.id}" style="--b:${b}px;--h:${hoch}px;${ort ? `--leder:${LEDER[ort.pos % LEDER.length]}` : ''}" aria-label="${titel(t, ohne)}, ${datumKurz(d)}${t.luzid === 'luzid' ? ', luzid' : ''}${direkt && unfertig(t) ? ', weiterschreiben' : ''}">${direkt && unfertig(t) ? i('feder') : ''}<i>${titel(t, ohne)}</i><small>${d.slice(8)}.${d.slice(5, 7)}.<br>${d.slice(0, 4)}</small></a>`;
 }
-function brett(name, l, ziel, ohne = [], max = 24) {
+function brett(name, l, ziel, ohne = [], max = 24, direkt = false) {
   const schild = h`<span class="schild">${name}<span class="n">${l.length.toLocaleString('de-DE')}</span>${ziel ? i('weiter') : ''}</span>`;
-  return h`<section class="fach" data-kontext="${kontext(l)}"><div class="buecher">${l.slice(0, max).map(t => buch(t, ohne))}${l.length > max && ziel ? h`<a class="buch mehr" href="${ziel}" style="--h:130px" aria-label="Alle ${l.length} auf diesem Brett">+${l.length - max}</a>` : ''}</div>
+  return h`<section class="fach" data-kontext="${kontext(l)}"><div class="buecher">${l.slice(0, max).map(t => buch(t, ohne, direkt))}${l.length > max && ziel ? h`<a class="buch mehr" href="${ziel}" style="--h:130px" aria-label="Alle ${l.length} auf diesem Brett">+${l.length - max}</a>` : ''}</div>
     ${ziel ? h`<a class="brett" href="${ziel}" aria-label="Brett ${name} öffnen, ${traeumeText(l.length)}">${schild}</a>` : h`<div class="brett">${schild}</div>`}</section>`;
 }
 function regal(_, q) {
@@ -249,11 +253,11 @@ function traumSeite([id]) {
   }
   text.push(h`${t.text.slice(pos)}`);
   const l = alle(), n = S.naechte.get(t.nacht), woerter = [...new Map(tokens(t).filter(x => /^\p{Lu}/u.test(x.roh) && x.w.length > 2 && !index().has(x.w) && !FUELL.has(x.w)).map(x => [x.w, x.roh])).values()].slice(0, 24);
-  const fehlt = [!t.klarheit && 'Klarheit', !t.gefuehle.length && 'Gefühle', t.luzid === 'unklar' && 'Luzidität'].filter(Boolean);
+  const fehlt = fehltNoch(t);
   const nah = R.verwandte(t, l, merk);
   return h`${kopf('#/regal', h`<a class="textlink" style="padding-right:10px" href="#/schreiben/${t.id}">Bearbeiten</a>`)}
     <p class="klein">${datumLang(datum(t))}${t.importiert && uhr(t.zeit) === '06:00' ? '' : `, ${uhr(t.zeit)} Uhr`}</p><h1 tabindex="-1" style="margin-top:6px">${titel(t)}</h1>
-    <div class="angaben">${t.luzid !== 'unklar' ? h`<a class="${t.luzid === 'luzid' ? 'blau' : ''}" ${t.luzid === 'luzid' ? roh(`href="${regalLink(['k:luzid'])}"`) : ''}>${LUZID[t.luzid]}</a>` : ''}${t.kontrolle ? h`<span>Kontrolle: ${KONTROLLE[t.kontrolle]}</span>` : ''}${t.klarheit ? h`<span>Erinnerung: ${KLARHEIT[t.klarheit]}</span>` : ''}${t.gefuehle.map(g => h`<a href="${regalLink(['g:' + g])}">${g}</a>`)}<a href="${regalLink(['p:' + phase(datum(t))])}">${roh(mondbild(phase(datum(t))))}${PHASEN[phase(datum(t))]}</a>${n?.versuche.map(v => h`<a href="#/nacht/${n.datum}">${v.technik} um ${v.zeit}</a>`)}</div>
+    <div class="angaben">${LUZID[t.luzid] ? h`<a class="${t.luzid === 'luzid' ? 'blau' : ''}" ${t.luzid === 'luzid' ? roh(`href="${regalLink(['k:luzid'])}"`) : ''}>${LUZID[t.luzid]}</a>` : ''}${t.kontrolle ? h`<span>Kontrolle: ${KONTROLLE[t.kontrolle]}</span>` : ''}${t.klarheit ? h`<span>Erinnerung: ${KLARHEIT[t.klarheit]}</span>` : ''}${t.gefuehle.map(g => h`<a href="${regalLink(['g:' + g])}">${g}</a>`)}<a href="${regalLink(['p:' + phase(datum(t))])}">${roh(mondbild(phase(datum(t))))}${PHASEN[phase(datum(t))]}</a>${n?.versuche.map(v => h`<a href="#/nacht/${n.datum}">${v.technik} um ${v.zeit}</a>`)}</div>
     <p class="traumtext">${text}</p>
     ${t.notiz ? h`<h3>Notiz</h3><p class="klein" style="white-space:pre-wrap">${t.notiz}</p>` : ''}
     ${fehlt.length ? h`<p class="mt"><a class="textlink" href="#/schreiben/${t.id}?mehr=1">${fehlt.join(', ')} nachtragen</a></p>` : ''}
@@ -314,14 +318,15 @@ function editor([id], q) {
     <h1 class="sr" tabindex="-1">Traum festhalten</h1><textarea id="text" aria-label="Traum" placeholder="Drei Stichwörter genügen." autocapitalize="sentences">${t.text}</textarea>
     <details class="mehr mt" ${q.get('mehr') ? roh('open') : ''}><summary>Am Morgen ergänzen${i('runter')}</summary>
       <fieldset class="frage"><legend>War der Traum luzid?</legend>${auswahl('luzid', LUZID, t.luzid, 'raster')}</fieldset>
-      <fieldset class="frage"><legend>Konntest du ihn steuern?</legend>${auswahl('kontrolle', KONTROLLE, t.kontrolle)}</fieldset>
+      <fieldset class="frage"><legend>Konntest du ihn steuern?</legend>${auswahl('kontrolle', { ...KONTROLLE, keine: 'Gar nicht' }, t.kontrolle)}</fieldset>
       <fieldset class="frage"><legend>Wie klar ist die Erinnerung?</legend>${auswahl('klarheit', { 1: '1', 2: '2', 3: '3', 4: '4', 5: '5' }, t.klarheit)}<p class="klein" id="klarheit-text" style="margin-top:8px">${KLARHEIT[t.klarheit] || '1 nur ein Gefühl, 5 wie echt'}</p></fieldset>
       <fieldset class="frage"><legend>Gefühle</legend><div class="reihe">${GEFUEHLE.map(g => h`<button type="button" class="chip" data-tu="gefuehl" data-wert="${g}" aria-pressed="${t.gefuehle.includes(g)}">${g}</button>`)}</div></fieldset>
       <div class="frage"><label for="f-datum">Morgen des Aufwachens</label><input class="feld" type="date" id="f-datum" data-feld="datum" value="${ed.datum}"></div>
       <div class="frage"><label for="f-titel">Titel, wenn du magst</label><input class="feld" id="f-titel" data-feld="titel" value="${t.titel}" autocomplete="off"></div>
       <div class="frage"><label for="f-notiz">Notiz</label><textarea class="feld" id="f-notiz" data-feld="notiz">${t.notiz}</textarea></div>
       <div class="schalterzeile frage"><span>Nur im verborgenen Raum<small class="klein">${ed.durch ? `Über den Raum ${durch(t).name} verborgen` : 'Verschwindet aus Regal, Suche und Mustern'}</small></span><button type="button" class="schalter" role="switch" data-tu="privat" ${ed.durch ? roh('disabled') : ''} aria-checked="${!!t.privat || ed.durch}" aria-label="Nur im verborgenen Raum"></button></div>
-      <div class="reihe"><button class="knopf leise" data-tu="weiterer">Weiterer Traum dieser Nacht</button><a class="knopf leise" id="zur-nacht" href="#/nacht/${ed.datum}">Technik eintragen</a>${alt ? h`<button class="knopf fehler" data-tu="traumweg" data-t="${t.id}">Traum löschen</button>` : ''}</div></details>`);
+      <div class="reihe"><button class="knopf leise" data-tu="weiterer">Weiterer Traum dieser Nacht</button><a class="knopf leise" id="zur-nacht" href="#/nacht/${ed.datum}">Technik eintragen</a>${alt ? h`<button class="knopf fehler" data-tu="traumweg" data-t="${t.id}">Traum löschen</button>` : ''}</div></details>
+    <button class="knopf sichern" data-tu="speichern">Speichern</button>`);
   passeAn(); return null;
 }
 function passeAn() { const f = $('#text'); if (f && !CSS.supports('field-sizing', 'content')) { f.style.height = 'auto'; f.style.height = f.scrollHeight + 'px'; } }
@@ -436,7 +441,7 @@ function sternDetail(id, l, einzeln, paare, zeitText, ober) {
   const unb = v.mit.unbekannt + v.ohne.unbekannt;
   return h`<h2>${m.name}</h2><p class="klein">${hier.length} von ${traeumeText(l.length)}, ${zeitText}${samt > hier.length ? `. Mit allen Unterbegriffen sind es ${samt}.` : ''}</p>
     ${nb.length ? h`<div class="reihe" style="margin:14px 0 20px">${nb.map(([x, n]) => h`<a class="chip" href="${regalLink(['m:' + id, 'm:' + x])}">${S.motive.get(x).name}<span class="n">${n} von ${einzeln.get(id)}</span></a>`)}</div>` : ''}
-    ${v.mit.bekannt && v.ohne.bekannt ? h`<p class="vergleich">${v.mit.luzid} von ${v.mit.bekannt} Träumen mit ${m.name} waren luzid, gegenüber ${v.ohne.luzid} von ${v.ohne.bekannt} ohne.</p><p class="klein">${unb ? `Bei ${unb} ist es unklar oder nur ein Verdacht, sie zählen hier nicht mit. ` : ''}Das zeigt ein Zusammentreffen, keine Ursache.</p>` : ''}
+    ${v.mit.bekannt && v.ohne.bekannt ? h`<p class="vergleich">${v.mit.luzid} von ${v.mit.bekannt} Träumen mit ${m.name} waren luzid, gegenüber ${v.ohne.luzid} von ${v.ohne.bekannt} ohne.</p><p class="klein">${unb ? `Bei ${unb} ist es offen, verschwommen oder nur ein Verdacht, sie zählen hier nicht mit. ` : ''}Das zeigt ein Zusammentreffen, keine Ursache.</p>` : ''}
     <h3>Fundstellen</h3><div class="zeilen">${hier.slice(0, 4).map(t => eintrag(t, stelleVon(t, R.kinder(id, S.motive)), ['m:' + id]))}</div><a class="textlink" href="${regalLink(['m:' + id])}">Alle im Regal ansehen</a>`;
 }
 
@@ -444,7 +449,7 @@ function sternDetail(id, l, einzeln, paare, zeitText, ober) {
 const leereSuche = () => ({ q: '', z: 'alles', person: '', ort: '', technik: '', luzid: '', n: 30 });
 let sf = leereSuche();
 function suche() {
-  const opt = (typ, name) => h`<label class="klein">${name}<select class="feld" data-filter="${typ}" style="margin-top:6px"><option value="">Alle</option>${(typ === 'technik' ? TECHNIKEN.map(x => [x, x]) : typ === 'luzid' ? Object.entries(LUZID) : typ === 'z' ? [] : motivListe(typ).map(m => [m.id, m.name])).map(([k, v]) => h`<option value="${k}" ${sf[typ] === k ? roh('selected') : ''}>${v}</option>`)}</select></label>`;
+  const opt = (typ, name) => h`<label class="klein">${name}<select class="feld" data-filter="${typ}" style="margin-top:6px"><option value="">Alle</option>${(typ === 'technik' ? TECHNIKEN.map(x => [x, x]) : typ === 'luzid' ? [...Object.entries(LUZID), ['unklar', 'Ohne Angabe']] : typ === 'z' ? [] : motivListe(typ).map(m => [m.id, m.name])).map(([k, v]) => h`<option value="${k}" ${sf[typ] === k ? roh('selected') : ''}>${v}</option>`)}</select></label>`;
   const aktiv = ['person', 'ort', 'technik', 'luzid'].filter(k => sf[k]).length + (sf.z !== 'alles');
   return h`<h1 tabindex="-1">Suche</h1><input class="feld mt" id="suchfeld" type="search" value="${sf.q}" placeholder="Wort oder „ganze Wendung“" aria-label="Träume durchsuchen" autocomplete="off" autocapitalize="off" enterkeyhint="search" style="min-height:52px">
     <details class="mehr" style="margin-top:12px" ${aktiv ? roh('open') : ''}><summary>Filter${i('runter')}</summary><div class="stapel" style="padding-bottom:18px">${auswahl('z', ZEITRAUM, sf.z)}<div class="zwei">${opt('person', 'Person')}${opt('ort', 'Ort')}${opt('technik', 'Technik in der Nacht')}${opt('luzid', 'Luzidität')}</div></div></details><div id="treffer" class="mt" aria-live="polite"></div>`;
@@ -623,6 +628,7 @@ const A = {
     if (ed && ['luzid', 'klarheit', 'kontrolle'].includes(name)) { ed.t = { ...ed.t, [name]: name === 'klarheit' ? +v || null : v }; if (name === 'klarheit') $('#klarheit-text').textContent = KLARHEIT[+v || 0] || '1 nur ein Gefühl, 5 wie echt'; geschrieben(); }
   },
   gefuehl: e => { const g = e.dataset.wert, da = ed.t.gefuehle.includes(g); ed.t = { ...ed.t, gefuehle: da ? ed.t.gefuehle.filter(x => x !== g) : [...ed.t.gefuehle, g] }; e.setAttribute('aria-pressed', !da); geschrieben(); },
+  speichern: async () => { const e = ed; await schliesseEntwurf(); if (!S) return; geh('#/', true); if (S.traeume.has(e.t.id) && !traum(e.t.id)) umgezogen(e.t); },
   fertig: async () => { const e = ed; await schliesseEntwurf(); if (!S) return; if (!traum(e.t.id)) { geh('#/', true); if (S.traeume.has(e.t.id)) umgezogen(e.t); return; } if ([`#/traum/${e.t.id}`, `#/details/${e.t.id}`].includes(history.state?.von)) return history.back(); geh('#/details/' + e.t.id, true); },
   lesen: e => { if (history.state?.von === '#/traum/' + e.dataset.t) return history.back(); auswahlIds = null; geh('#/traum/' + e.dataset.t); },
   ausbuch: e => { if (!lese.beschaeftigt) geh(`#/${e.dataset.ziel}/${lese.id}`); },
@@ -759,8 +765,10 @@ async function betritt(key, k) {
   const krumm = [...S.traeume.values()].map(t => [t, pflege(t)]).filter(([t, l]) => l.length !== t.links.length).map(([t, links]) => ({ ...t, links }));
   if (krumm.length) await sichere(krumm);
   await abLaden(key, kaputt); plane(100);
+  if (Date.now() - merke.lies('weg', 0) > KURZ_WEG) history.replaceState(null, '', '#/'); // nach längerer Pause beginnt die App vorn
   zeige(0); if (kaputt.length) melde(ab ? `${kaputt.length} beschädigte Einträge werden neu geholt.` : `${kaputt.length} Einträge sind beschädigt und fehlen. Spiele eine Sicherung ein.`);
 }
+const KURZ_WEG = 5 * 6e4;
 let sperrt = false;
 async function sperre() {
   if (!S || sperrt) return; sperrt = true;
@@ -827,10 +835,10 @@ document.addEventListener('keydown', ev => {
 });
 let wegSeit = 0;
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { wegSeit = Date.now(); document.documentElement.classList.add('verdeckt'); if (ed) sichereEntwurf().then(() => gleicheAb()).catch(() => {}); else gleicheAb(); if (S && !S.demo && merke.lies('sperre', '5') === '0') sperre(); return; }
+  if (document.hidden) { wegSeit = Date.now(); if (S && !S.demo) merke.setze('weg', wegSeit); document.documentElement.classList.add('verdeckt'); if (ed) sichereEntwurf().then(() => gleicheAb()).catch(() => {}); else gleicheAb(); if (S && !S.demo && merke.lies('sperre', '5') === '0') sperre(); return; }
   if (S?.raum && wegSeit && Date.now() - wegSeit > RAUM_FRIST) raumWechsel(false);
   document.documentElement.classList.remove('verdeckt');
-  if (S && !S.demo && wegSeit && Date.now() - wegSeit > merke.lies('sperre', '5') * 6e4) sperre(); else plane(100);
+  if (S && !S.demo && wegSeit && Date.now() - wegSeit > merke.lies('sperre', '5') * 6e4) sperre(); else { if (S && !S.demo && !ed && !blatt.open && wegSeit && Date.now() - wegSeit > KURZ_WEG && location.hash !== '#/') geh('#/', true); plane(100); }
 });
 addEventListener('online', () => plane(500));
 setInterval(() => { if (ab && !document.hidden) gleicheAb(); }, 45_000);

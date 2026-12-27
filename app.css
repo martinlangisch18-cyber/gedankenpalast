@@ -31,6 +31,7 @@ button { font: inherit; color: inherit; } a { text-decoration: none; }
 
 /* Palast */
 .saal { position: relative; margin: calc(-20px - env(safe-area-inset-top)) calc(-1 * var(--rand)) 0; height: min(74svh, 620px); display: flex; flex-direction: column; justify-content: flex-end; padding: 0 var(--rand) 22px; isolation: isolate; }
+.saal.voll { height: min(60svh, 500px); } .saal.voll .unter { text-shadow: 0 1px 10px #090c12, 0 0 4px #090c12; } .saal.voll::before { inset-block-start: 38%; background: linear-gradient(transparent, rgba(9, 12, 18, .78) 55%, var(--y-grund)); } /* Platz, damit das neueste Brett ohne Scrollen zu sehen ist */
 .saal img { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; -webkit-mask-image: linear-gradient(#000 80%, transparent); mask-image: linear-gradient(#000 80%, transparent); }
 .saal h1 { font-size: clamp(2.4rem, 10.5vw, 3.2rem); text-align: center; text-shadow: 0 2px 24px rgba(9, 12, 18, .9); }
 .saal .oben { position: absolute; top: calc(10px + env(safe-area-inset-top)); right: 10px; left: 10px; display: flex; justify-content: flex-end; } .saal .nackt { color: var(--y-text); }
@@ -67,6 +68,7 @@ button { font: inherit; color: inherit; } a { text-decoration: none; }
 .buch small { font-size: .7rem; line-height: 1.15; text-align: center; font-variant-numeric: tabular-nums; color: rgba(244, 238, 228, .86); }
 .buch.luzid::after { content: ""; position: absolute; top: -4px; right: 7px; width: 7px; height: 24px; background: var(--mond); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 78%, 0 100%); }
 .buch.mehr { background: none; border: 1px dashed var(--y-linie); border-bottom: 0; width: 72px; justify-content: center; color: var(--y-champagner); font-size: .9rem; } .buch.mehr::before { display: none; }
+.buch > .ico { flex: none; width: 17px; height: 17px; color: var(--y-champagner); } .regal.neueste { margin-top: 0; } .federhinweis { display: flex; align-items: center; gap: 8px; margin: 14px 0 6px; } .federhinweis .ico { flex: none; width: 17px; height: 17px; color: var(--y-champagner); }
 .brett { position: relative; display: flex; width: 100%; align-items: center; justify-content: center; min-height: 54px; padding: 5px 14px; border: 0; cursor: pointer; background: linear-gradient(#5b3d29, #3b2619 14%, #2c1c13 86%, #100a07); box-shadow: 0 14px 18px -8px #000; }
 .schild { display: inline-flex; align-items: center; gap: 12px; max-width: 100%; min-height: 40px; padding: 5px 16px; border-radius: 4px; background: linear-gradient(170deg, #f7dfba, #d9b684); color: #22170f; box-shadow: 0 1px 0 rgba(255, 255, 255, .5) inset, 0 2px 5px rgba(0, 0, 0, .6); font: 500 1.22rem/1.12 var(--y-schrift-gross); text-align: left; transition: filter .15s; }
 .schild .n { font: 600 .86rem var(--y-schrift); font-variant-numeric: tabular-nums; } button.brett:hover .schild { filter: brightness(1.07); } .schild .ico { width: 16px; height: 16px; margin: 0 -6px 0 -6px; }
@@ -83,7 +85,7 @@ div.brett { cursor: default; } .fach { content-visibility: auto; contain-intrins
 .zwei { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .zwei .knopf { padding-inline: 10px; }
 
 /* Editor */
-.schreibt main { padding-bottom: 40px; } .editorkopf { position: sticky; top: 0; z-index: 5; margin: calc(-20px - env(safe-area-inset-top)) calc(-1 * var(--rand)) 0; padding: calc(8px + env(safe-area-inset-top)) var(--rand) 8px; background: var(--y-grund); display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.schreibt main { padding-bottom: calc(40px + env(safe-area-inset-bottom)); } .sichern { width: 100%; margin-top: 24px; } .editorkopf { position: sticky; top: 0; z-index: 5; margin: calc(-20px - env(safe-area-inset-top)) calc(-1 * var(--rand)) 0; padding: calc(8px + env(safe-area-inset-top)) var(--rand) 8px; background: var(--y-grund); display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 #status { font-size: .88rem; color: var(--y-text-2); font-variant-numeric: tabular-nums; } #status.warnung { color: var(--y-fehler); }
 #text { display: block; width: 100%; min-height: 46svh; margin-top: 14px; padding: 0; border: 0; outline: 0; resize: none; background: none; color: var(--y-text); font: 400 1.2rem/1.55 var(--y-schrift); field-sizing: content; caret-color: var(--apricot); } #text::placeholder { color: #8d8e98; }
 .frage { border: 0; margin: 0 0 24px; padding: 0; } .frage legend, .frage > label { display: block; padding: 0; margin-bottom: 8px; font-weight: 500; }
