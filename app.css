@@ -148,3 +148,22 @@ dialog h2 { margin: 0 0 14px; } .vorschau { max-height: 34svh; overflow: auto; w
 .regler::-webkit-slider-runnable-track { height: 6px; border-radius: 99px; background: var(--spur); } .regler::-moz-range-track { height: 6px; border-radius: 99px; background: var(--spur); }
 .regler::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 28px; height: 28px; margin-top: -11px; border: 0; border-radius: 50%; background: var(--y-champagner); box-shadow: 0 2px 8px rgba(0, 0, 0, .6); } .regler::-moz-range-thumb { width: 28px; height: 28px; border: 0; border-radius: 50%; background: var(--y-champagner); }
 .regler.leer { --spur: var(--y-flaeche-hoch); } .regler.leer::-webkit-slider-thumb { background: var(--y-text-2); } .regler.leer::-moz-range-thumb { background: var(--y-text-2); } .reglerfuss { display: flex; justify-content: space-between; }
+
+/* Alte Bücherei: Leder, Holz und Samt. Das Leder ist grau und nimmt über hard-light die Farbe aus --leder an. */
+.buch:not(.mehr) { --gold: linear-gradient(#e2bd7c, #e2bd7c); color: #efcf96; box-shadow: inset 0 -3px 5px rgba(0, 0, 0, .5);
+  background: linear-gradient(rgba(255, 225, 180, .28), transparent 5%), linear-gradient(90deg, rgba(0, 0, 0, .62), rgba(0, 0, 0, .05) 16%, rgba(255, 236, 205, .2) 30%, transparent 56%, rgba(0, 0, 0, .6)), url('img/leder.webp') 0 0 / 100% 100%, var(--leder); background-blend-mode: normal, normal, hard-light; }
+.buch:not(.mehr)::before { inset: 5px 0 auto; height: calc(100% - 45px); border: 0; background: var(--gold) 0 0 / 100% 1px no-repeat, var(--gold) 0 3px / 100% 1px no-repeat, var(--gold) 0 100% / 100% 1px no-repeat; }
+.buch:not(.mehr) i, .buch:not(.mehr) small { color: inherit; -webkit-mask: url('img/abrieb.webp') 0 0 / 60px; mask: url('img/abrieb.webp') 0 0 / 60px; }
+.buch:not(.mehr) i { max-width: 35px; text-shadow: 0 .6px 0 rgba(0, 0, 0, .9), 0 -.5px 0 rgba(255, 240, 215, .2); } /* steht auf dem Kopf, Schatten daher umgekehrt */
+.buch:not(.mehr) small { font: 400 .84rem/1.08 'EB Garamond', serif; font-variant-numeric: lining-nums tabular-nums; text-shadow: 0 -.6px 0 rgba(0, 0, 0, .9), 0 .5px 0 rgba(255, 240, 215, .2); }
+.buch.luzid::after { top: -5px; right: 7px; width: 9px; height: 30px; background: url('img/band.webp') 0 0 / 100% 100%; clip-path: none; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .7)); }
+.regal { position: relative; padding-top: 40px; background: url('img/rueckwand.webp') 50% 0 / 256px; }
+.regal::before { content: ""; position: absolute; z-index: 2; inset: 0 0 auto; height: 62px; background: url('img/behang.webp') 50% 0 / auto 62px repeat-x; filter: drop-shadow(0 5px 5px rgba(0, 0, 0, .75)); pointer-events: none; }
+.buecher { box-shadow: inset 0 26px 26px -18px #000, inset 0 -14px 14px -12px #000; }
+.brett { background: url('img/brett.webp') 50% 0 / auto 100%; }
+.vorhang { position: absolute; z-index: -1; left: 0; top: 0; height: 100%; aspect-ratio: 976 / 2048; background: url('img/vorhang.webp') 0 0 / 100% 100%; transform: translateX(-34%); pointer-events: none; } .vorhang.rechts { left: auto; right: 0; transform: translateX(34%) scaleX(-1); }
+@media (min-width: 800px) { .regal { border: 0; border-radius: 0; padding-inline: 16px; background: url('img/pfosten.webp') 0 0 / 16px auto repeat-y, url('img/pfosten.webp') 100% 0 / 16px auto repeat-y, url('img/rueckwand.webp') 50% 0 / 256px; } }
+@media (max-width: 799px) { .vorhang { -webkit-mask-image: linear-gradient(#000 48%, transparent 66%); mask-image: linear-gradient(#000 48%, transparent 66%); } }
+.regal > .fach:first-child .buecher { box-shadow: inset 0 -14px 14px -12px #000; } /* oben wirft der Behang den Schatten */
+.saal { overflow: hidden; } /* sonst macht der rechte Vorhang die Seite breiter als das Handy */
+@media (min-width: 800px) { .vorhang { transform: none; } .vorhang.rechts { transform: scaleX(-1); } }

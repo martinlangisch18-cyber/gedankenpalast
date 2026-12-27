@@ -34,7 +34,7 @@ const steuerText = k => typeof k === 'number' ? k + ' von 10' : KONTROLLE[k] || 
 const KLARHEIT = ['', 'Nur ein Gefühl', 'Bruchstücke', 'Teilweise', 'Klar', 'Wie echt'];
 const GEFUEHLE = ['Freude', 'Spaß', 'Staunen', 'Ruhe', 'Stärke', 'Macht', 'Sehnsucht', 'Angst', 'Trauer', 'Wut', 'Neid', 'Scham', 'Kraftlosigkeit'];
 const TECHNIKEN = ['WILD', 'MILD', 'WBTB'];
-const LEDER = ['#5a2a26', '#25375c', '#2f4a3c', '#6b4a2b', '#4a3158', '#1f4b55', '#6a5a3a', '#4b2f3a'];
+const LEDER = ['#5a2a26', '#25375c', '#2f4a3c', '#5a3c22', '#4a3158', '#1f4b55', '#54472d', '#4b2f3a'];
 
 /* ---------- Bestand ---------- */
 let S = null; // offener Tresor, null = gesperrt
@@ -141,7 +141,7 @@ function palast() {
   const paare = [...z.paare].filter(p => p[1] > 1).sort((a, b) => b[1] - a[1]).slice(0, 2);
   const zeichen = abend.length ? h`<h2>Für heute Abend</h2><div class="stapel">${abend.map(m => h`<a href="${regalLink(['m:' + m.id])}"><p class="zeichen">${m.zeichen}</p><p class="klein">${m.name}</p></a>`)}</div>` : '';
   const alleOrte = orte.slice(0, 9);
-  return h`<header class="saal ${alle().length ? 'voll' : ''}"><img src="img/saal.webp" alt="" width="1440" height="1800"><div class="oben"><button class="nackt" data-tu="sperren" aria-label="Sperren">${i('schloss')}</button><a class="nackt" href="#/mehr" aria-label="Einstellungen und Sicherung">${i('mehr')}</a></div>
+  return h`<header class="saal ${alle().length ? 'voll' : ''}"><img src="img/saal.webp" alt="" width="1440" height="1800"><span class="vorhang"></span><span class="vorhang rechts"></span><div class="oben"><button class="nackt" data-tu="sperren" aria-label="Sperren">${i('schloss')}</button><a class="nackt" href="#/mehr" aria-label="Einstellungen und Sicherung">${i('mehr')}</a></div>
     <h1 tabindex="-1" ${S.raum ? '' : roh('id="palasttitel"')}>${S.raum ? 'Verborgener Raum' : 'Gedankenpalast'}</h1><p class="unter klein">${alle().length ? traeumeText(alle().length) + (S.raum ? ', nur hier sichtbar' : ' im Regal') : 'Noch sind die Regale leer.'}</p><button class="knopf aufnahme" data-tu="neu">Traum festhalten</button></header>
     ${alle().length ? h`<div class="regal neueste">${brett('Neueste', alle(), '#/regal?o=zeit', [], 12, true)}</div>${alle().slice(0, 12).some(unfertig) ? h`<p class="klein federhinweis">${i('feder')}Noch nicht fertig, öffnet sich direkt zum Weiterschreiben</p>` : ''}` : ''}
     ${offen ? h`<a class="zeile" href="#/pruefen"><span>${zahl(offen, 'Fundstelle wartet', 'Fundstellen warten')}<small>Bestätigen, dann wandern die Träume in ihre Regale</small></span>${i('weiter')}</a>` : ''}
