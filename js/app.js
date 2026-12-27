@@ -29,7 +29,8 @@ function melde(text) { const m = $('#meldung'); m.textContent = text; m.classLis
 
 const TYPEN = { ort: ['Ort', 'Orte'], person: ['Person', 'Personen'], handlung: ['Handlung', 'Handlungen'], symbol: ['Symbol', 'Symbole'] };
 const LUZID = { luzid: 'Luzid', nicht: 'Nicht luzid', verschwommen: 'Verschwommen', verdacht: 'Traumverdacht' }; // 'unklar' heißt: noch keine Angabe
-const KONTROLLE = { keine: 'Keine', etwas: 'Etwas', viel: 'Viel' };
+const KONTROLLE = { keine: 'Gar nicht', etwas: 'Etwas', viel: 'Viel' }; // ältere Angaben, neue sind Zahlen von 1 bis 10
+const steuerText = k => typeof k === 'number' ? k + ' von 10' : KONTROLLE[k] || '';
 const KLARHEIT = ['', 'Nur ein Gefühl', 'Bruchstücke', 'Teilweise', 'Klar', 'Wie echt'];
 const GEFUEHLE = ['Freude', 'Spaß', 'Staunen', 'Ruhe', 'Stärke', 'Macht', 'Sehnsucht', 'Angst', 'Trauer', 'Wut', 'Neid', 'Scham', 'Kraftlosigkeit'];
 const TECHNIKEN = ['WILD', 'MILD', 'WBTB'];
@@ -158,7 +159,7 @@ function palast() {
 const mitKindern = (id, l = alle()) => l.filter(t => merk(t).has('m:' + id));
 
 /* ---------- Regal ---------- */
-const fehltNoch = t => [!t.klarheit && 'Klarheit', !t.gefuehle.length && 'Gefühle', t.luzid === 'unklar' && 'Luzidität'].filter(Boolean);
+const fehltNoch = t => [!t.klarheit && 'Klarheit', !t.gefuehle.length && 'Gefühle', t.luzid === 'unklar' && 'Luzidität', t.luzid === 'luzid' && !t.kontrolle && 'Steuerung'].filter(Boolean);
 // Selbst geschriebene Träume der letzten Woche, bei denen noch Angaben fehlen. Ihr Buch führt auf der Startseite direkt in den Editor.
 const unfertig = t => !t.importiert && datum(t) >= R.tag(new Date(Date.now() - 7 * 864e5)) && fehltNoch(t).length > 0;
 function buch(t, ohne, direkt) {
@@ -257,7 +258,7 @@ function traumSeite([id]) {
   const nah = R.verwandte(t, l, merk);
   return h`${kopf('#/regal', h`<a class="textlink" style="padding-right:10px" href="#/schreiben/${t.id}">Bearbeiten</a>`)}
     <p class="klein">${datumLang(datum(t))}${t.importiert && uhr(t.zeit) === '06:00' ? '' : `, ${uhr(t.zeit)} Uhr`}</p><h1 tabindex="-1" style="margin-top:6px">${titel(t)}</h1>
-    <div class="angaben">${LUZID[t.luzid] ? h`<a class="${t.luzid === 'luzid' ? 'blau' : ''}" ${t.luzid === 'luzid' ? roh(`href="${regalLink(['k:luzid'])}"`) : ''}>${LUZID[t.luzid]}</a>` : ''}${t.kontrolle ? h`<span>Kontrolle: ${KONTROLLE[t.kontrolle]}</span>` : ''}${t.klarheit ? h`<span>Erinnerung: ${KLARHEIT[t.klarheit]}</span>` : ''}${t.gefuehle.map(g => h`<a href="${regalLink(['g:' + g])}">${g}</a>`)}<a href="${regalLink(['p:' + phase(datum(t))])}">${roh(mondbild(phase(datum(t))))}${PHASEN[phase(datum(t))]}</a>${n?.versuche.map(v => h`<a href="#/nacht/${n.datum}">${v.technik} um ${v.zeit}</a>`)}</div>
+    <div class="angaben">${LUZID[t.luzid] ? h`<a class="${t.luzid === 'luzid' ? 'blau' : ''}" ${t.luzid === 'luzid' ? roh(`href="${regalLink(['k:luzid'])}"`) : ''}>${LUZID[t.luzid]}</a>` : ''}${t.luzid === 'luzid' && t.kontrolle ? h`<span>Gesteuert: ${steuerText(t.kontrolle)}</span>` : ''}${t.klarheit ? h`<span>Erinnerung: ${KLARHEIT[t.klarheit]}</span>` : ''}${t.gefuehle.map(g => h`<a href="${regalLink(['g:' + g])}">${g}</a>`)}<a href="${regalLink(['p:' + phase(datum(t))])}">${roh(mondbild(phase(datum(t))))}${PHASEN[phase(datum(t))]}</a>${n?.versuche.map(v => h`<a href="#/nacht/${n.datum}">${v.technik} um ${v.zeit}</a>`)}</div>
     <p class="traumtext">${text}</p>
     ${t.notiz ? h`<h3>Notiz</h3><p class="klein" style="white-space:pre-wrap">${t.notiz}</p>` : ''}
     ${fehlt.length ? h`<p class="mt"><a class="textlink" href="#/schreiben/${t.id}?mehr=1">${fehlt.join(', ')} nachtragen</a></p>` : ''}
@@ -319,7 +320,7 @@ function editor([id], q) {
     <h1 class="sr" tabindex="-1">Traum festhalten</h1><textarea id="text" aria-label="Traum" placeholder="Drei Stichwörter genügen." autocapitalize="sentences">${t.text}</textarea>
     <details class="mehr mt" ${q.get('mehr') ? roh('open') : ''}><summary>Am Morgen ergänzen${i('runter')}</summary>
       <fieldset class="frage"><legend>War der Traum luzid?</legend>${auswahl('luzid', LUZID, t.luzid, 'raster')}</fieldset>
-      <fieldset class="frage"><legend>Konntest du ihn steuern?</legend>${auswahl('kontrolle', { ...KONTROLLE, keine: 'Gar nicht' }, t.kontrolle)}</fieldset>
+      <div class="frage steuern" id="steuern" ${t.luzid === 'luzid' ? '' : roh('hidden')}>${steuerung(t.kontrolle)}</div>
       <fieldset class="frage"><legend>Wie klar ist die Erinnerung?</legend>${auswahl('klarheit', { 1: '1', 2: '2', 3: '3', 4: '4', 5: '5' }, t.klarheit)}<p class="klein" id="klarheit-text" style="margin-top:8px">${KLARHEIT[t.klarheit] || '1 nur ein Gefühl, 5 wie echt'}</p></fieldset>
       <fieldset class="frage"><legend>Gefühle</legend><div class="reihe">${GEFUEHLE.map(g => h`<button type="button" class="chip" data-tu="gefuehl" data-wert="${g}" aria-pressed="${t.gefuehle.includes(g)}">${g}</button>`)}</div></fieldset>
       <div class="frage"><label for="f-datum">Morgen des Aufwachens</label><input class="feld" type="date" id="f-datum" data-feld="datum" value="${ed.datum}"></div>
@@ -329,6 +330,16 @@ function editor([id], q) {
       <div class="reihe"><button class="knopf leise" data-tu="weiterer">Weiterer Traum dieser Nacht</button><a class="knopf leise" id="zur-nacht" href="#/nacht/${ed.datum}">Technik eintragen</a>${alt ? h`<button class="knopf fehler" data-tu="traumweg" data-t="${t.id}">Traum löschen</button>` : ''}</div></details>
     <button class="knopf sichern" data-tu="speichern">Speichern</button>`);
   passeAn(); return null;
+}
+// Der Regler gilt erst als Angabe, wenn er berührt wurde. Bis dahin steht er blass in der Mitte oder auf der alten Angabe in Worten.
+function steuerung(k) {
+  const da = typeof k === 'number', wert = da ? k : { keine: 1, viel: 9 }[k] || 5;
+  return h`<div class="reglerkopf"><label for="steuer">Wie gut konntest du ihn steuern?</label><output id="steuer-text" for="steuer">${steuerText(k)}</output></div>
+    <input type="range" class="regler ${da ? '' : 'leer'}" id="steuer" min="1" max="10" step="1" value="${wert}" style="--p:${(wert - 1) / 9}" aria-valuetext="${steuerText(k) || 'Noch keine Angabe'}"><div class="reglerfuss klein"><span>Gar nicht</span><span>Volle Kontrolle</span></div>`;
+}
+function stelleSteuerung(e) {
+  const k = +e.value; e.classList.remove('leer'); e.style.setProperty('--p', (k - 1) / 9); e.setAttribute('aria-valuetext', steuerText(k)); $('#steuer-text').textContent = steuerText(k);
+  if (ed.t.kontrolle !== k) { ed.t = { ...ed.t, kontrolle: k }; geschrieben(); }
 }
 function passeAn() { const f = $('#text'); if (f && !CSS.supports('field-sizing', 'content')) { f.style.height = 'auto'; f.style.height = f.scrollHeight + 'px'; } }
 function status(s, warnung) { const e = $('#status'); if (e) { e.textContent = s; e.classList.toggle('warnung', !!warnung); } }
@@ -620,13 +631,17 @@ const A = {
   neu: e => { geh('#/neu' + (e.dataset.nacht ? '?nacht=' + e.dataset.nacht : '')); $('#text')?.focus(); },
   schalte: e => e.setAttribute('aria-checked', e.getAttribute('aria-checked') !== 'true'),
   waehle: e => {
-    const g = e.parentNode, name = g.dataset.name, ab = ed && ['klarheit', 'kontrolle'].includes(name) && e.getAttribute('aria-pressed') === 'true';
+    const g = e.parentNode, name = g.dataset.name, ab = ed && name === 'klarheit' && e.getAttribute('aria-pressed') === 'true';
     g.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === e && !ab));
     const v = ab ? null : e.dataset.wert;
     if (name === 'mdy') return importVorschau(im.text, v === '1');
     if (name === 'sperre') merke.setze('sperre', v);
     if (name === 'z') { sf.z = v; sf.n = 30; sucheTreffer(); }
-    if (ed && ['luzid', 'klarheit', 'kontrolle'].includes(name)) { ed.t = { ...ed.t, [name]: name === 'klarheit' ? +v || null : v }; if (name === 'klarheit') $('#klarheit-text').textContent = KLARHEIT[+v || 0] || '1 nur ein Gefühl, 5 wie echt'; geschrieben(); }
+    if (ed && name === 'luzid') { // Steuern geht nur im luziden Traum. Beim Umschalten bleibt der Wert gemerkt, falls man sich vertippt hat.
+      if (ed.t.kontrolle) ed.steuer = ed.t.kontrolle;
+      ed.t = { ...ed.t, luzid: v, kontrolle: v === 'luzid' ? ed.steuer ?? null : null }; $('#steuern').innerHTML = teil(steuerung(ed.t.kontrolle)); $('#steuern').hidden = v !== 'luzid'; return geschrieben();
+    }
+    if (ed && name === 'klarheit') { ed.t = { ...ed.t, klarheit: +v || null }; $('#klarheit-text').textContent = KLARHEIT[+v || 0] || '1 nur ein Gefühl, 5 wie echt'; geschrieben(); }
   },
   gefuehl: e => { const g = e.dataset.wert, da = ed.t.gefuehle.includes(g); ed.t = { ...ed.t, gefuehle: da ? ed.t.gefuehle.filter(x => x !== g) : [...ed.t.gefuehle, g] }; e.setAttribute('aria-pressed', !da); geschrieben(); },
   speichern: async () => { const e = ed; await schliesseEntwurf(); if (!S) return; geh('#/', true); if (S.traeume.has(e.t.id) && !traum(e.t.id)) umgezogen(e.t); },
@@ -804,6 +819,8 @@ async function start() {
 
 /* ---------- Ereignisse ---------- */
 const fehlerZeigen = x => { console.error(x?.name, x?.message); const e = $('#fehler'); const text = x instanceof Hinweis ? x.message : x?.name === 'OperationError' ? 'Das passt nicht. Bitte noch einmal versuchen.' : 'Das hat nicht geklappt. Bitte noch einmal versuchen.'; e ? e.textContent = text : melde(text); };
+// Antippen des Reglers in der Mitte ändert den Wert nicht, zählt aber als Angabe. Wischen zum Scrollen endet mit pointercancel und zählt nicht.
+document.addEventListener('pointerup', ev => { if (ed && ev.target.id === 'steuer') stelleSteuerung(ev.target); });
 document.addEventListener('click', async ev => {
   const a = ev.target.closest('a[href^="#/"]'), b = ev.target.closest('[data-tu]');
   if (ev.target === blatt) return blatt.close();
@@ -820,6 +837,7 @@ document.addEventListener('input', ev => {
   if (ed && e.id === 'text') { ed.t = { ...ed.t, text: e.value }; passeAn(); geschrieben(); }
   else if (ed && e.dataset.feld === 'datum') { if (e.value) { ed.datum = e.value; $('#zur-nacht').href = '#/nacht/' + e.value; geschrieben(); } }
   else if (ed && e.dataset.feld) { ed.t = { ...ed.t, [e.dataset.feld]: e.value }; geschrieben(); }
+  else if (ed && e.id === 'steuer') stelleSteuerung(e);
   else if (e.id === 'suchfeld') { sf.q = e.value; sf.weit = false; sf.n = 30; clearTimeout(sucheTreffer.t); sucheTreffer.t = setTimeout(sucheTreffer, 120); }
 });
 document.addEventListener('change', async ev => {

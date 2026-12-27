@@ -1,5 +1,5 @@
 // Macht die App offline nutzbar. Hier liegt nur Programmcode, nie ein Traum. Bei jeder Änderung an Dateien die Nummer erhöhen.
-const CACHE = 'gedankenpalast-15';
+const CACHE = 'gedankenpalast-16';
 const DATEIEN = ['./', 'app.css', 'dna.css', 'dna.js', 'manifest.webmanifest', 'js/app.js', 'js/regeln.js', 'js/krypto.js', 'js/speicher.js', 'js/bilder.js', 'js/demo.js', 'js/import.js', 'js/mond.js', 'js/abgleich.js', 'js/buch.js',
   'fonts/inter-var.woff2', 'fonts/cormorant-500.woff2', 'fonts/cormorant-400-kursiv.woff2', 'fonts/eb-garamond-400.woff2', 'img/papier.svg', 'img/saal.webp', ...'see treppe wald haus berge flur bruecke turm bibliothek gleise garten sterne'.split(' ').map(n => `img/tuer-${n}.webp`), 'icons/180.png', 'icons/192.png'];
 self.addEventListener('install', e => e.waitUntil((async () => {

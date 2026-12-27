@@ -140,3 +140,11 @@ dialog h2 { margin: 0 0 14px; } .vorschau { max-height: 34svh; overflow: auto; w
 /* Verborgener Raum */
 .raumzeile { position: relative; z-index: 3; text-align: center; } #palasttitel { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
 .schalterzeile small { display: block; } .geheim { -webkit-text-security: disc; }
+
+/* Regler */
+.steuern:not([hidden]) { animation: auf .25s var(--ruhig); } @keyframes auf { from { opacity: 0; transform: translateY(-6px); } } @media (prefers-reduced-motion: reduce) { .steuern:not([hidden]) { animation: none; } }
+.reglerkopf { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; } .reglerkopf output { flex: none; color: var(--y-champagner); font-weight: 600; font-variant-numeric: tabular-nums; }
+.regler { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 44px; margin: 4px 0 0; background: none; cursor: pointer; touch-action: pan-y; --spur: linear-gradient(90deg, var(--y-champagner) calc(14px + (100% - 28px) * var(--p)), var(--y-flaeche-hoch) 0); }
+.regler::-webkit-slider-runnable-track { height: 6px; border-radius: 99px; background: var(--spur); } .regler::-moz-range-track { height: 6px; border-radius: 99px; background: var(--spur); }
+.regler::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 28px; height: 28px; margin-top: -11px; border: 0; border-radius: 50%; background: var(--y-champagner); box-shadow: 0 2px 8px rgba(0, 0, 0, .6); } .regler::-moz-range-thumb { width: 28px; height: 28px; border: 0; border-radius: 50%; background: var(--y-champagner); }
+.regler.leer { --spur: var(--y-flaeche-hoch); } .regler.leer::-webkit-slider-thumb { background: var(--y-text-2); } .regler.leer::-moz-range-thumb { background: var(--y-text-2); } .reglerfuss { display: flex; justify-content: space-between; }
